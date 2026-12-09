@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sedikit-sedikit</title>
+<meta name="theme-color" content="#F7F9F5">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sedikit">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F7F9F5; --surface:#FFFFFF; --ink:#1B2447; --muted:#5A6283; --line:#DFE5DC;
+  --accent:#D99A1E; --accent-ink:#1B2447; --leaf:#3E6B4B; --leaf-soft:#EAF2EA;
+  --danger:#A23B2A; --stage:#F1F6F0; --stage-ink:#1B2447; --me:#FDF5E3; --me-line:#F1E2BC;
+  --again:#A23B2A; --hard:#9A6A12; --good:#3E6B4B; --easy:#2F4C8F;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root[data-theme="auto"]{
+    --bg:#121833; --surface:#1B2347; --ink:#E9ECF5; --muted:#A3AACB; --line:#2E3866;
+    --accent:#F0B544; --accent-ink:#121833; --leaf:#8FC39D; --leaf-soft:#22305C;
+    --danger:#F08A78; --stage:#22305C; --stage-ink:#E9ECF5; --me:#2A3156; --me-line:#3A4373;
+    --again:#F08A78; --hard:#F0B544; --good:#8FC39D; --easy:#9DB5F2;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:1rem;line-height:1.55;
+  -webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.15;margin:0}
+h2{font-size:1.3rem;margin:1.8rem 0 .8rem}
+h3{font-size:1.05rem;margin:1.4rem 0 .5rem}
+button{font:inherit;color:inherit;cursor:pointer}
+input,textarea,select{font:inherit;color:var(--ink)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* En-tête */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);
+  display:flex;align-items:center;justify-content:space-between;gap:1rem;
+  max-width:46rem;margin:0 auto;padding:.8rem 1rem}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.top h1{font-size:1.45rem;font-weight:700;letter-spacing:-.01em}
+.dictbtn{border:1.5px solid var(--ink);background:transparent;border-radius:999px;padding:.4rem .95rem;font-weight:700}
+
+main{max-width:46rem;margin:0 auto;padding:.4rem 1rem 7rem}
+.view{display:none}
+.view.active{display:block}
+
+/* Champs */
+label{display:block;font-weight:700;margin:.9rem 0 .35rem}
+input[type=text],input[type=search],input[type=password],input[type=number],textarea,select{
+  width:100%;background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:.62rem .75rem}
+textarea{resize:vertical;min-height:3.2rem}
+.row{display:flex;gap:.55rem;align-items:stretch;flex-wrap:wrap}
+.row > input,.row > select{flex:1 1 12rem}
+.check{display:flex;gap:.55rem;align-items:flex-start;font-weight:400}
+.check input{margin-top:.35rem}
+.btn{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:.58rem .95rem}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.btn.wide{width:100%;margin-top:.9rem;padding:.8rem}
+.btn:disabled{opacity:.55;cursor:wait}
+.btn.danger{color:var(--danger)}
+.note{color:var(--muted);font-size:.93rem}
+.panel{background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:.4rem 1rem 1rem;margin-bottom:1rem}
+
+/* Révisions */
+.counts{display:flex;gap:1.4rem;margin:.2rem 0 1rem;color:var(--muted)}
+.counts b{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:1.5rem;color:var(--ink);margin-right:.3rem}
+.card{background:var(--surface);border:1.5px solid var(--line);border-radius:18px;overflow:hidden}
+.front{padding:1.3rem 1.2rem 1.2rem}
+.task{color:var(--muted);margin:0 0 .5rem}
+.big{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:clamp(1.4rem,5vw,1.85rem);font-weight:500;line-height:1.28;margin:0}
+.ctx{margin:.6rem 0 0;color:var(--muted);font-style:italic}
+.front textarea{margin-top:1rem}
+.bigplay{display:block;margin:.6rem auto .2rem;width:6.5rem;height:6.5rem;border-radius:50%;border:none;
+  background:var(--leaf);color:var(--surface);font-size:1.15rem;font-weight:700}
+.back{background:var(--stage);color:var(--stage-ink);padding:1.2rem 1.2rem 1.1rem;border-top:1.5px solid var(--line)}
+.back .fr{margin:.7rem 0 0;opacity:.85}
+.sentence{display:flex;flex-wrap:wrap;align-items:baseline;gap:.1rem .25rem}
+.w{border:none;background:none;padding:0 .05rem;border-bottom:2px dotted color-mix(in srgb,currentColor 45%,transparent);
+  font:inherit;color:inherit;line-height:1.35;border-radius:2px}
+.w:hover{background:color-mix(in srgb,var(--accent) 30%,transparent)}
+.p{font:inherit}
+.say{border:1.5px solid currentColor;background:transparent;border-radius:999px;padding:.25rem .8rem;font-size:.95rem;margin-top:.8rem}
+.say.loading{opacity:.6}
+.yours{margin:.8rem 0 0;font-size:.95rem;opacity:.85}
+.expl{margin:.8rem 0 0;font-size:.97rem}
+.kw{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.8rem}
+.kw button{border:1px solid color-mix(in srgb,currentColor 40%,transparent);background:transparent;border-radius:999px;
+  padding:.2rem .7rem;font-size:.9rem}
+.kw i{font-style:normal;opacity:.75}
+.rate{display:grid;grid-template-columns:repeat(4,1fr);gap:.45rem;padding:1rem 1rem 1.1rem}
+.rate button{border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:.55rem .2rem;line-height:1.2}
+.rate b{display:block;font-size:.95rem}
+.rate span{display:block;font-size:.82rem;color:var(--muted);margin-top:.15rem}
+.rate .g1 b{color:var(--again)} .rate .g2 b{color:var(--hard)} .rate .g3 b{color:var(--good)} .rate .g4 b{color:var(--easy)}
+.done{text-align:center;padding:2.2rem 1rem}
+.done p{max-width:28rem;margin:.6rem auto}
+.keys{margin-top:.9rem;text-align:center}
+
+/* Listes */
+.plist{list-style:none;margin:0;padding:0;border-top:1.5px solid var(--line)}
+.plist li{display:grid;grid-template-columns:1fr auto;gap:.3rem .7rem;padding:.75rem 0;border-bottom:1px solid var(--line)}
+.plist .id{font-weight:700}
+.plist .fr{color:var(--muted)}
+.plist .when{font-size:.85rem;color:var(--muted)}
+.plist .acts{display:flex;gap:.35rem;align-items:start}
+.icon{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:.35rem .6rem;line-height:1.2}
+.preview li{grid-template-columns:auto 1fr}
+.preview input{width:1.2rem;height:1.2rem;margin-top:.2rem}
+
+/* Voix */
+.voices{list-style:none;margin:0;padding:0}
+.voices li{display:flex;align-items:center;gap:.7rem;padding:.5rem 0;border-bottom:1px solid var(--line)}
+.voices label{flex:1;margin:0;font-weight:400;display:flex;gap:.55rem;align-items:center}
+.voices small{color:var(--muted)}
+
+/* Onglets */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1.5px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs div{max-width:46rem;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+.tabs button{border:none;background:none;padding:.85rem .2rem;font-weight:700;color:var(--muted);position:relative;font-size:.95rem}
+.tabs button[aria-current=page]{color:var(--ink)}
+.tabs button[aria-current=page]::after{content:"";position:absolute;left:25%;right:25%;top:0;height:3px;background:var(--accent);border-radius:0 0 3px 3px}
+.badge{display:inline-block;min-width:1.4rem;padding:0 .35rem;margin-left:.3rem;border-radius:999px;background:var(--accent);
+  color:var(--accent-ink);font-size:.8rem;line-height:1.4rem}
+.badge:empty{display:none}
+
+/* Fiche (dictionnaire) */
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(10,14,30,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet[hidden]{display:none}
+.panel-sheet{background:var(--bg);width:100%;max-width:40rem;max-height:88%;overflow:auto;border-radius:18px 18px 0 0;
+  padding:1rem 1.1rem calc(1.4rem + env(safe-area-inset-bottom,0px))}
+@media (min-width:700px){.sheet{align-items:center}.panel-sheet{border-radius:18px;max-height:80%}}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin:-1rem -1.1rem .4rem;padding:1rem 1.1rem .5rem;position:sticky;top:-1rem;z-index:2;background:var(--bg)}
+.sheet-head h2{margin:0;font-size:1.4rem;flex:1}
+#sheetBack{padding:.45rem .8rem}
+.popen{all:unset;cursor:pointer;display:block;min-width:0}
+.popen:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
+.popen span{display:block}
+.popen .id{font-weight:700}
+.popen .fr{color:var(--muted)}
+.popen .when{font-size:.85rem;color:var(--muted)}
+.pfr{font-size:1.05rem;margin:.7rem 0 .2rem}
+.speedres{list-style:none;padding:0;margin:.6rem 0 0;font-size:.93rem}
+.speedres li{padding:.15rem 0}
+.lemma{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:1.9rem;font-weight:700;margin:.2rem 0 0;display:flex;gap:.7rem;align-items:center;flex-wrap:wrap}
+.lemma .say{margin:0;font-family:"Atkinson Hyperlegible",system-ui,sans-serif;font-weight:400}
+.gram{color:var(--muted);margin:.2rem 0 .6rem}
+.root{border:none;background:none;padding:0;color:var(--leaf);font-weight:700;text-decoration:underline}
+.senses{margin:.4rem 0 .8rem;padding-left:1.3rem}
+.senses li{margin:.15rem 0}
+.example{background:var(--surface);color:var(--ink);border:1.5px solid var(--line);border-radius:14px;padding:.9rem 1rem;margin:.9rem 0}
+.example p{margin:0}
+.example .fr{opacity:.85;margin-top:.35rem}
+.example .sentence{font-size:1.15rem}
+.hist{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:.4rem}
+.hist button{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:.25rem .75rem}
+.loading{color:var(--muted)}
+.err{color:var(--danger)}
+
+/* Verso : alternatives et vérification */
+.alts:empty,.checkres:empty{display:none}
+.alts{margin-top:1rem;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent);padding-top:.8rem}
+.alts h3{font-size:1rem;margin:0 0 .3rem}
+.alt{margin:.55rem 0}
+.alt .sentence{display:inline-flex;font-size:1.1rem}
+.alt small{display:block;opacity:.8;font-size:.9rem}
+.say.mini{margin:0 0 0 .3rem;padding:.05rem .55rem;font-size:.85rem;vertical-align:middle}
+.checkres{margin-top:.9rem}
+.checkres p{margin:.3rem 0}
+.good{color:var(--good);font-weight:700}
+.back .good{color:var(--good)}
+.fbt{font-weight:700}
+.note-in{opacity:.75;font-style:italic;margin:0}
+.err-in{color:var(--danger);margin:0}
+
+/* Discuter */
+.chathead{margin:.2rem 0 .8rem}
+.situation{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:.7rem .9rem;color:var(--muted);margin:0 0 1rem}
+.situation:empty{display:none}
+.msgs{display:flex;flex-direction:column;gap:.65rem;padding-bottom:.5rem}
+.msg{max-width:88%;border-radius:16px;padding:.7rem .9rem}
+.msg p{margin:0}
+.msg.ai{background:var(--surface);color:var(--ink);border:1.5px solid var(--line);align-self:flex-start;border-bottom-left-radius:4px}
+.msg.me{background:var(--me);border:1.5px solid var(--me-line);align-self:flex-end;border-bottom-right-radius:4px}
+.who{font-size:.85rem;color:var(--leaf);font-weight:700;margin-bottom:.15rem!important}
+.msg .txt{font-size:1.1rem}
+.msg .tr{margin-top:.45rem!important;color:var(--muted);font-style:italic}
+.msg .tr[hidden]{display:none}
+.acts{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.55rem}
+.acts .say{margin:0;font-size:.88rem;padding:.2rem .75rem}
+.acts .say:disabled{opacity:.6}
+.fb{align-self:flex-end;max-width:88%;background:var(--leaf-soft);border-radius:14px;padding:.7rem .9rem;font-size:.95rem}
+.fb p{margin:.2rem 0}
+.fb .corr{font-weight:700}
+.fb .good{color:var(--leaf)}
+.nat{margin-top:.5rem;border-top:1px solid var(--line);padding-top:.5rem}
+.nat .lab{font-size:.85rem;color:var(--muted)}
+.nat .lab:empty{display:none}
+.nattxt{font-size:1.05rem;font-weight:700}
+.typing{color:var(--muted);font-style:italic;margin:.2rem 0}
+.composer{position:sticky;bottom:calc(3.5rem + env(safe-area-inset-bottom,0px));background:var(--bg);padding:.6rem 0;display:flex;gap:.5rem;align-items:flex-end;margin-top:.6rem}
+.composer textarea{flex:1;min-height:2.9rem;max-height:9rem}
+.composer .btn{padding:.7rem 1rem}
+
+/* Oral */
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;padding:3px;background:var(--surface);margin:.3rem 0 1rem}
+.seg button{border:none;background:none;border-radius:999px;padding:.4rem 1.2rem;font-weight:700;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.oralstage{text-align:center;padding:1.6rem 0 .6rem}
+.mic{width:7.5rem;height:7.5rem;border-radius:50%;border:none;background:var(--accent);color:var(--accent-ink);display:inline-grid;place-items:center;position:relative;
+  box-shadow:0 6px 18px rgba(27,36,71,.15)}
+.mic[data-state=connecting],.mic[data-state=stopping]{opacity:.6}
+.mic[data-state=listening],.mic[data-state=speaking]{background:var(--leaf);color:#fff}
+.mic[data-state=listening]::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:3px solid var(--leaf);opacity:.5;animation:pulse 1.6s ease-out infinite}
+@keyframes pulse{from{transform:scale(.92);opacity:.6}to{transform:scale(1.15);opacity:0}}
+@media (prefers-reduced-motion: reduce){.mic::after{animation:none}}
+.miclabel{font-weight:700;margin:.6rem 0 0}
+.oralstatus{color:var(--muted);margin:.3rem 0}
+#oralErr:empty{display:none}
+.fb.rv{align-self:stretch;max-width:100%;margin-bottom:.6rem}
+.fb .lab{font-size:.82rem;color:var(--muted);margin-top:.4rem}
+
+/* Question au prof */
+.tctx{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:.6rem .85rem;font-size:.93rem;color:var(--muted)}
+.tctx p{margin:.15rem 0}
+.tctx b{color:var(--ink)}
+.tmsgs{display:flex;flex-direction:column;gap:.6rem;margin:.9rem 0}
+.tmsgs .msg{max-width:94%}
+.tex{margin-top:.6rem;padding-top:.5rem;border-top:1px solid var(--line)}
+.tex p{margin:0}
+.tchips{margin:0 0 .6rem}
+.tcomposer{display:flex;gap:.5rem;align-items:flex-end;position:sticky;bottom:calc(-1.4rem - env(safe-area-inset-bottom,0px));background:var(--bg);padding:.5rem 0}
+.tcomposer textarea{flex:1;min-height:2.9rem}
+.checkres .say{margin-top:.6rem}
+
+/* Message */
+.say{color:var(--ink)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(4.2rem + env(safe-area-inset-top,0px));z-index:30;
+  background:var(--ink);color:var(--bg);padding:.65rem 1rem;border-radius:12px;max-width:min(92vw,32rem);
+  font-size:.95rem;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+.toast.bad{background:var(--danger);color:#fff}
+@media (prefers-reduced-motion: reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Sedikit-sedikit</h1>
+  <button class="dictbtn" id="openDict">Dictionnaire</button>
+</header>
+
+<main>
+  <section id="view-rev" class="view active" aria-label="Révisions">
+    <div class="counts" id="counts"></div>
+    <div id="cardArea"></div>
+    <p class="note keys" id="keysHint">Raccourcis clavier : Espace pour voir la réponse, 1 à 4 pour noter.</p>
+  </section>
+
+  <section id="view-phr" class="view" aria-label="Mes phrases">
+    <h2 style="margin-top:.6rem">Ajouter des phrases</h2>
+    <div class="panel">
+      <label for="theme">Thème</label>
+      <div class="row">
+        <select id="theme"></select>
+        <button class="btn primary" id="genBtn">Générer 5 phrases</button>
+      </div>
+      <label for="ownInput">À partir de ta phrase, en français ou en indonésien</label>
+      <textarea id="ownInput" rows="2" placeholder="Ex. : Je cherche une pharmacie ouverte"></textarea>
+      <button class="btn" id="ownBtn" style="margin-top:.55rem">Préparer la carte</button>
+    </div>
+    <div id="jobs"></div>
+
+    <h2>Mes phrases <span class="note" id="phrCount"></span></h2>
+    <label for="phrSearch" class="sr">Rechercher une phrase</label>
+    <input type="search" id="phrSearch" placeholder="Rechercher un mot, en indonésien ou en français">
+    <ul class="plist" id="phrList" style="margin-top:.8rem"></ul>
+  </section>
+
+  <section id="view-chat" class="view" aria-label="Discuter">
+    <div class="seg" role="group" aria-label="Mode de conversation">
+      <button data-mode="ecrit" aria-pressed="true">Écrit</button>
+      <button data-mode="oral" aria-pressed="false">Oral</button>
+    </div>
+    <div id="chatEcrit">
+    <div class="chathead row">
+      <label for="scenario" class="sr">Situation</label>
+      <select id="scenario"></select>
+      <button class="btn primary" id="newChat">Nouvelle conversation</button>
+    </div>
+    <p class="situation" id="situation"></p>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <form class="composer" id="chatForm" autocomplete="off">
+      <label for="chatInput" class="sr">Ton message</label>
+      <textarea id="chatInput" rows="1" placeholder="Réponds en indonésien (ou en français si tu bloques)" autocapitalize="sentences" spellcheck="false"></textarea>
+      <button class="btn primary" id="chatSend">Envoyer</button>
+    </form>
+    </div>
+    <div id="chatOral" hidden>
+      <label for="oralScenario" class="sr">Situation</label>
+      <select id="oralScenario"></select>
+      <div class="oralstage">
+        <button class="mic" id="micBtn" data-state="idle" aria-label="Commencer la conversation orale">
+          <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <p class="miclabel" id="micLabel">Commencer</p>
+        <p class="oralstatus" id="oralStatus" aria-live="polite">Touche le micro pour commencer.</p>
+        <p class="err" id="oralErr"></p>
+        <button class="btn" id="muteBtn" hidden>Couper mon micro</button>
+      </div>
+      <p class="note">Sans écouteurs, ton micro se met en pause pendant que ton ami parle. Avec des écouteurs, coche l’option dans les réglages pour pouvoir lui couper la parole.</p>
+      <div class="msgs" id="oralLog"></div>
+      <div id="oralReview" style="margin-top:1rem"></div>
+    </div>
+  </section>
+
+  <section id="view-set" class="view" aria-label="Réglages">
+    <h2 style="margin-top:.6rem">Connexion à Gemini</h2>
+    <label for="apiKey">Clé API</label>
+    <div class="row">
+      <input type="password" id="apiKey" autocomplete="off" placeholder="AIza…">
+      <button class="btn primary" id="checkKey">Vérifier</button>
+    </div>
+    <p class="note" id="keyStatus">La clé reste sur cet appareil et n’est envoyée qu’à Google.</p>
+    <label for="textModel">Modèle pour le texte</label>
+    <select id="textModel"></select>
+    <label for="dictModel">Modèle rapide (dictionnaire, vérifications, prof)</label>
+    <select id="dictModel"></select>
+    <button class="btn" id="speedTest" style="margin-top:.6rem">Mesurer la vitesse des modèles</button>
+    <ul class="speedres" id="speedRes"></ul>
+    <label for="liveModel">Modèle pour la conversation orale</label>
+    <select id="liveModel"></select>
+    <label for="ttsModel">Modèle pour la voix</label>
+    <select id="ttsModel"></select>
+
+    <h2>Voix</h2>
+    <ul class="voices" id="voiceList"></ul>
+    <label for="speed">Vitesse</label>
+    <select id="speed">
+      <option value="1">Normale</option>
+      <option value="0.85">Ralentie (0,85×)</option>
+    </select>
+    <label class="check"><input type="checkbox" id="autoplay"> <span>Lire automatiquement les réponses dans « Discuter »</span></label>
+    <label class="check"><input type="checkbox" id="headphones"> <span>J’utilise des écouteurs pendant la conversation orale (je peux couper la parole)</span></label>
+    <label class="check"><input type="checkbox" id="autoBack"> <span>Lire automatiquement la phrase au verso des cartes (consomme plus de quota)</span></label>
+
+    <h2>Voix naturelles : Google Cloud (facultatif)</h2>
+    <p class="note">Les mêmes voix que Gemini, avec un quota gratuit d’un million de caractères par mois au lieu d’une dizaine de phrases par jour. Utilisées en priorité si une clé est indiquée.</p>
+    <label for="cloudKey">Clé API Google Cloud</label>
+    <div class="row">
+      <input type="password" id="cloudKey" autocomplete="off" placeholder="AIza…">
+      <button class="btn primary" id="testCloud">Tester</button>
+    </div>
+    <p class="note" id="cloudStatus"></p>
+
+    <h2>Voix de secours</h2>
+    <p class="note">Utilisée quand aucune voix naturelle n’est disponible. Le choix et la vitesse ci-dessous ne concernent que cette voix.</p>
+    <label for="browserVoice">Voix du navigateur</label>
+    <div class="row">
+      <select id="browserVoice"></select>
+      <button class="btn" id="testBrowser">Tester</button>
+    </div>
+    <p class="note" id="browserCount"></p>
+    <label for="browserRate">Vitesse de la voix de secours : <span id="browserRateVal"></span></label>
+    <input type="range" id="browserRate" min="0.5" max="1.3" step="0.05" style="width:100%;accent-color:var(--accent)">
+
+    <h2>Révisions</h2>
+    <label for="newPerDay">Nouvelles cartes par jour</label>
+    <input type="number" id="newPerDay" min="0" max="60" inputmode="numeric">
+    <label class="check"><input type="checkbox" id="listening"> <span>Cartes d’écoute : entendre une phrase déjà vue et la comprendre sans la lire</span></label>
+
+    <h2>Apparence</h2>
+    <label for="themeSel">Thème</label>
+    <select id="themeSel">
+      <option value="light">Clair</option>
+      <option value="auto">Suivre l’appareil (sombre le soir si ton appareil l’est)</option>
+    </select>
+
+    <h2>Sauvegarde</h2>
+    <p class="note">Tes phrases et ta progression restent sur cet appareil. Exporte-les régulièrement, et importe le fichier sur un autre appareil pour y reprendre où tu en étais. La clé API n’est pas incluse dans le fichier.</p>
+    <div class="row">
+      <button class="btn" id="exportBtn">Exporter</button>
+      <button class="btn" id="importBtn">Importer</button>
+      <button class="btn danger" id="clearAudio">Vider le cache audio</button>
+    </div>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+    <p class="note" id="stats" style="margin-top:1.2rem"></p>
+  </section>
+</main>
+
+<nav class="tabs" aria-label="Navigation">
+  <div>
+    <button data-v="rev" aria-current="page">Réviser<span class="badge" id="badge"></span></button>
+    <button data-v="chat">Discuter</button>
+    <button data-v="phr">Phrases<span class="badge" id="badgePhr"></span></button>
+    <button data-v="set">Réglages</button>
+  </div>
+</nav>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="panel-sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head">
+      <button class="btn" id="sheetBack" hidden aria-label="Retour">←</button>
+      <h2 id="sheetTitle">Dictionnaire</h2>
+      <button class="btn" id="sheetClose">Fermer</button>
+    </div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
