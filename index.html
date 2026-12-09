@@ -387,6 +387,16 @@ textarea{resize:vertical;min-height:3.2rem}
       <option value="auto">Suivre l’appareil (sombre le soir si ton appareil l’est)</option>
     </select>
 
+    <h2>Synchronisation entre appareils</h2>
+    <p class="note">Tes phrases et ta progression sont gardées dans un Gist privé de ton compte GitHub, et fusionnées automatiquement entre ton ordinateur et ton téléphone. Indique le même jeton sur chaque appareil.</p>
+    <label for="ghToken">Jeton GitHub (droit « gist » uniquement)</label>
+    <input type="password" id="ghToken" autocomplete="off" placeholder="ghp_…">
+    <div class="row" style="margin-top:.55rem">
+      <button class="btn primary" id="syncOn">Activer et synchroniser</button>
+      <button class="btn" id="syncOff">Désactiver</button>
+    </div>
+    <p class="note" id="syncStatus"></p>
+
     <h2>Sauvegarde</h2>
     <p class="note">Tes phrases et ta progression restent sur cet appareil. Exporte-les régulièrement, et importe le fichier sur un autre appareil pour y reprendre où tu en étais. La clé API n’est pas incluse dans le fichier.</p>
     <div class="row">

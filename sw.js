@@ -1,5 +1,5 @@
 // Sedikit-sedikit : met l’app en cache pour qu’elle s’ouvre même hors ligne
-const CACHE = 'sedikit-v10';
+const CACHE = 'sedikit-v12';
 const SHELL = ['./', './index.html', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

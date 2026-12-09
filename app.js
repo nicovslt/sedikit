@@ -15,7 +15,7 @@ const STYLE = {
 };
 const AUDIO_VERSION = 2;
 const SAMPLE = 'Halo! Kamu lagi ngapain? Yuk, kita ngobrol sebentar.';
-const DEFAULTS = { liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
+const DEFAULTS = { ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
 const THEMES = ['Vie quotidienne', 'Au warung et au restaurant', 'Transports (ojek, Grab, train)', 'Entre amis', 'Au travail, entre collègues',
   'Voyage et hôtel', 'Famille et voisins', 'Courses et marché', 'Santé et pharmacie', 'Sentiments et réactions', 'Météo et nature', 'Thème libre'];
 
@@ -164,7 +164,7 @@ const DB = {
   clear(s) { if (this.mem) { this.mem[s].clear(); return Promise.resolve(); } return this.run(s, 'readwrite', st => { st.clear(); }); }
 };
 
-const st = { settings: { ...DEFAULTS, thinkVariant: {}, ttsVariant: {} }, sentences: new Map(), cards: new Map(), dict: new Map(), daily: { day: '', newCount: 0 }, jobs: [] };
+const st = { tomb: {}, settings: { ...DEFAULTS, thinkVariant: {}, ttsVariant: {} }, sentences: new Map(), cards: new Map(), dict: new Map(), daily: { day: '', newCount: 0 }, jobs: [] };
 let chat = null;
 const saveSettings = () => DB.put('meta', { k: 'settings', v: st.settings }).catch(() => {});
 
@@ -241,7 +241,7 @@ async function init() {
   if (!metas.some(m => m.k === 'audioV' && m.v === AUDIO_VERSION)) {
     await DB.clear('audio').catch(() => {}); await DB.put('meta', { k: 'audioV', v: AUDIO_VERSION });
   }
-  metas.forEach(m => { if (m.k === 'jobs') st.jobs = m.v || []; if (m.k === 'chat') chat = m.v || null;
+  metas.forEach(m => { if (m.k === 'tomb') st.tomb = m.v || {}; if (m.k === 'jobs') st.jobs = m.v || []; if (m.k === 'chat') chat = m.v || null;
     if (m.k === 'oral' && m.v) { live.log = m.v.log || []; live.persona = m.v.persona; live.scenario = m.v.scenario; live.review = m.v.review; } });
   const fix = [...st.sentences.values()].filter(x => x.source === 'base' && !x.alternatives && SEED_ALTS[x.id]);
   fix.forEach(x => { x.alternatives = seedAlts(x.id); });
@@ -258,6 +258,13 @@ async function init() {
   setInterval(() => { updateBadge(); if (!cur) showNext(); }, 60000);
   if (DB.mem) toast('Le stockage est indisponible dans ce navigateur : tes données seront perdues à la fermeture.', true);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (st.settings.ghToken) syncNow();
+  document.addEventListener('visibilitychange', () => {
+    if (!st.settings.ghToken) return;
+    if (document.visibilityState === 'visible' && Date.now() - st.settings.lastSync > 30000) syncNow();
+    if (document.visibilityState === 'hidden' && syncDirty) syncNow();
+  });
+  window.addEventListener('online', () => { if (st.settings.ghToken) syncNow(); });
 }
 
 function addSentences(list) {
@@ -269,13 +276,14 @@ function addSentences(list) {
     if (known.has(sameText(x.id))) { skipped++; return; }
     known.add(sameText(x.id));
     const sid = uid() + i;
-    const sen = { sid, id: x.id.trim(), fr: x.fr.trim(), contexte: x.contexte || '', note: x.note || '', mots: Array.isArray(x.mots) ? x.mots : [], source: x.source || 'ia', created: now + i };
+    const sen = { sid, id: x.id.trim(), fr: x.fr.trim(), contexte: x.contexte || '', note: x.note || '', mots: Array.isArray(x.mots) ? x.mots : [], source: x.source || 'ia', created: now + i, upd: now + i };
     if (Array.isArray(x.alternatives)) sen.alternatives = x.alternatives.filter(a => a && a.id && sameText(a.id) !== sameText(sen.id));
     ss.push(sen);
-    ['prod', 'ecoute'].forEach(t => cs.push({ cid: sid + ':' + t, sid, type: t, state: 'new', due: 0, S: 0, D: 0, last: 0, reps: 0, lapses: 0, created: now + i }));
+    ['prod', 'ecoute'].forEach(t => cs.push({ cid: sid + ':' + t, sid, type: t, state: 'new', due: 0, S: 0, D: 0, last: 0, reps: 0, lapses: 0, created: now + i, upd: now + i }));
   });
   ss.forEach(s => st.sentences.set(s.sid, s)); cs.forEach(c => st.cards.set(c.cid, c));
   const saved = ss.length ? DB.putMulti([['sentences', ss], ['cards', cs]]).catch(() => toast('Impossible d’enregistrer sur cet appareil.', true)) : Promise.resolve();
+  if (ss.length) scheduleSync();
   return { added: ss.length, skipped, saved };
 }
 
@@ -404,7 +412,7 @@ async function fetchAlts(s) {
   try {
     const r = await aiJSON(`Pour la phrase « ${s.id} » (sens : « ${s.fr} »), donne 0 à 3 autres façons courantes de dire la même chose dans le registre cible, avec pour chacune la nuance en quelques mots, en français. N’invente pas de variante artificielle : si la phrase n’a pas d’autre formulation naturelle, renvoie une liste vide.`, ALT_SCHEMA, true);
     s.alternatives = (r.alternatives || []).filter(a => a.id && sameText(a.id) !== sameText(s.id)).slice(0, 3);
-    DB.put('sentences', s).catch(() => {});
+    s.upd = Date.now(); DB.put('sentences', s).catch(() => {}); scheduleSync();
   } catch (e) { /* on réessaiera à la prochaine révision */ }
   finally { altPending.delete(s.sid); }
 }
@@ -445,7 +453,7 @@ async function rate(g) {
   const now = Date.now(), n = scheduleAll(cur, now)[g - 1];
   delete n._ivl;
   if (cur.state === 'new') { daily().newCount++; DB.put('meta', { k: 'daily', v: st.daily }).catch(() => {}); }
-  st.cards.set(n.cid, n); lastCid = n.cid;
+  n.upd = now; st.cards.set(n.cid, n); lastCid = n.cid; scheduleSync();
   DB.put('cards', n).catch(() => toast('Impossible d’enregistrer ta progression sur cet appareil.', true));
   stopAudio();
   showNext();
@@ -875,7 +883,7 @@ async function lookup(q, ctx) {
   let e = st.dict.get(key);
   if (!e) {
     const r = await aiJSON(dictPrompt(q, ctx), DICT_SCHEMA, true);
-    e = { key, ...r, at: Date.now() };
+    e = { key, ...r, at: Date.now(), upd: Date.now() }; scheduleSync();
     st.dict.set(key, e);
     const k2 = norm(r.mot);
     if (k2 && k2 !== key && !st.dict.has(k2)) st.dict.set(k2, { ...e, key: k2 });
@@ -1040,12 +1048,18 @@ function openPhrase(sid) {
 async function deleteSentence(sid) {
   const s = st.sentences.get(sid);
   if (!s || !confirm(`Supprimer « ${s.id} » et sa progression ?`)) return false;
+  removeSentence(sid, Date.now());
+  renderPhrases(); updateBadge(); scheduleSync();
+  return true;
+}
+// Suppression mémorisée (« pierre tombale ») pour qu’elle se propage aux autres appareils
+function removeSentence(sid, when) {
+  st.tomb[sid] = Math.max(st.tomb[sid] || 0, when);
   st.sentences.delete(sid);
   ['prod', 'ecoute'].forEach(t => st.cards.delete(sid + ':' + t));
   if (cur && cur.sid === sid) cur = null;
-  renderPhrases(); updateBadge();
   DB.del('sentences', sid).catch(() => {}); ['prod', 'ecoute'].forEach(t => DB.del('cards', sid + ':' + t).catch(() => {}));
-  return true;
+  DB.put('meta', { k: 'tomb', v: st.tomb }).catch(() => {});
 }
 function renderPhrases() {
   const q = sameText($('#phrSearch').value || '');
@@ -1308,23 +1322,55 @@ function liveSetup(v) {
 }
 function bytesToB64(u8) { let x = ''; for (let i = 0; i < u8.length; i += 0x8000) x += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(x); }
 async function startMic() {
-  live.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  try {
+    live.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    if (e.name === 'NotAllowedError' || e.name === 'SecurityError') throw Object.assign(e, { stage: 'gum' });
+    // Réglages audio refusés par le matériel : on réessaie avec la demande la plus simple
+    try { live.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e2) { throw Object.assign(e2, { stage: 'gum' }); }
+  }
   const ctx = live.ctxIn = new (window.AudioContext || window.webkitAudioContext)();
   if (ctx.state === 'suspended') await ctx.resume();
   live.src = ctx.createMediaStreamSource(live.stream);
   const sink = ctx.createGain(); sink.gain.value = 0; sink.connect(ctx.destination);
   const onFrame = f32 => pushMic(f32, ctx.sampleRate);
+  let worklet = false;
   if (ctx.audioWorklet && window.AudioWorkletNode) {
-    const code = "class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('sedikit-mic',P);";
-    const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
-    await ctx.audioWorklet.addModule(url);
-    live.node = new AudioWorkletNode(ctx, 'sedikit-mic');
-    live.node.port.onmessage = e => onFrame(e.data);
-  } else {
+    try {
+      const code = "class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('sedikit-mic',P);";
+      const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+      await ctx.audioWorklet.addModule(url);
+      live.node = new AudioWorkletNode(ctx, 'sedikit-mic');
+      live.node.port.onmessage = e => onFrame(e.data);
+      worklet = true;
+    } catch (e) { worklet = false; }
+  }
+  if (!worklet) {
     live.node = ctx.createScriptProcessor(4096, 1, 1);
     live.node.onaudioprocess = e => onFrame(e.inputBuffer.getChannelData(0).slice(0));
   }
   live.src.connect(live.node); live.node.connect(sink);
+}
+// Message précis selon la vraie cause : site, système, micro occupé ou absent
+async function micErrorText(e) {
+  let perm = '';
+  try { perm = (await navigator.permissions.query({ name: 'microphone' })).state; } catch (x) {}
+  const detail = ` (Détail technique : ${e.name || 'Erreur'}${e.message ? ' – ' + e.message : ''})`;
+  const mac = /Mac/i.test(navigator.platform || navigator.userAgent), win = /Win/i.test(navigator.platform || navigator.userAgent);
+  const system = mac ? 'Sur Mac : Réglages Système, puis Confidentialité et sécurité, puis Micro, et coche Google Chrome. Quitte ensuite complètement Chrome et rouvre-le.'
+    : win ? 'Sur Windows : Paramètres, puis Confidentialité et sécurité, puis Microphone. Active « Accès au microphone » et « Autoriser les applications de bureau à accéder au microphone ». Redémarre ensuite Chrome.'
+    : 'Vérifie dans les réglages de l’appareil que Chrome a le droit d’utiliser le micro, puis redémarre Chrome.';
+  if (e.stage !== 'gum') return 'Le micro est autorisé, mais le traitement du son n’a pas pu démarrer dans ce navigateur. Recharge la page et réessaie.' + detail;
+  if (e.name === 'NotAllowedError' && (perm === 'granted' || /system/i.test(e.message || '')))
+    return 'Chrome a l’autorisation du site, mais c’est ton ordinateur qui bloque le micro pour Chrome. ' + system + detail;
+  if (e.name === 'NotAllowedError')
+    return 'Le micro est bloqué pour ce site. Clique sur l’icône à gauche de l’adresse, mets Micro sur « Autoriser », puis recharge la page. ' + detail;
+  if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') return 'Aucun micro n’a été trouvé. Branche ou active un micro, puis réessaie.' + detail;
+  if (e.name === 'NotReadableError' || e.name === 'AbortError')
+    return 'Le micro est déjà utilisé par une autre application (Teams, Zoom, WhatsApp…) ou ne répond pas. Ferme-la, puis réessaie.' + detail;
+  if (e.name === 'SecurityError') return 'Le micro n’est accessible que depuis l’adresse https de l’app.' + detail;
+  return 'Le micro n’a pas pu démarrer.' + detail;
 }
 function stopMic() {
   try { live.src && live.src.disconnect(); live.node && live.node.disconnect(); } catch (e) {}
@@ -1417,7 +1463,7 @@ async function liveStart() {
   live.log = []; live.review = null; live.curAi = live.curMe = null; live.err = ''; live.muted = false;
   live.state = 'connecting'; renderOral();
   try { await startMic(); }
-  catch (e) { live.state = 'idle'; live.err = 'Accès au micro refusé. Autorise le micro pour cette app dans les réglages du navigateur.'; renderOral(); return; }
+  catch (e) { stopMic(); live.state = 'idle'; live.err = await micErrorText(e); renderOral(); return; }
   liveConnect(0);
 }
 function liveConnect(v) {
@@ -1545,6 +1591,143 @@ async function oralClick(e) {
   }
 }
 
+
+/* ================= Synchronisation entre appareils (Gist GitHub privé) ================= */
+const GH = 'https://api.github.com', SYNC_FILE = 'sedikit-sync.json';
+let syncing = false, syncAgain = false, syncDirty = false, syncTimer = null, syncErr = '';
+function scheduleSync() {
+  syncDirty = true;
+  if (!st.settings.ghToken) return;
+  clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 15000);
+}
+async function gh(path, opts = {}) {
+  const r = await fetch(GH + path, { ...opts, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + st.settings.ghToken, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(r.status === 401 ? 'Jeton GitHub refusé : vérifie-le ou crée-en un nouveau.' : r.status === 403 || r.status === 404 && /gists\?/.test(path) ? 'Le jeton GitHub n’a pas le droit d’accéder aux Gists (coche « gist » en le créant).' : 'GitHub : ' + (j.message || 'erreur ' + r.status));
+    e.status = r.status; throw e;
+  }
+  return j;
+}
+const ver = x => x.upd || x.last || x.created || x.at || 0;
+function syncDoc() {
+  return { app: 'sedikit-sync', v: 1, at: Date.now(), daily: st.daily, tomb: st.tomb,
+    sentences: [...st.sentences.values()], cards: [...st.cards.values()],
+    dict: [...st.dict.values()].filter(e => e.key === norm(e.mot) || !st.dict.has(norm(e.mot))) };
+}
+function syncSig(d) {
+  const part = (arr, k) => (arr || []).map(x => x[k] + ':' + ver(x)).sort().join(',');
+  return [part(d.sentences, 'sid'), part(d.cards, 'cid'), part(d.dict, 'key'), Object.keys(d.tomb || {}).sort().map(k => k + ':' + d.tomb[k]).join(',')].join('|');
+}
+// Fusion : pour chaque élément, la version la plus récente gagne ; une suppression gagne sur une version plus ancienne
+async function mergeRemote(rem) {
+  let changed = 0, gained = 0;
+  const putS = [], putC = [], putD = [];
+  const localTexts = new Set([...st.sentences.values()].map(x => sameText(x.id)));
+  Object.entries(rem.tomb || {}).forEach(([sid, t]) => {
+    if ((st.tomb[sid] || 0) >= t) return;
+    const loc = st.sentences.get(sid);
+    if (loc && ver(loc) > t) { st.tomb[sid] = t; return; }
+    if (loc) changed++;
+    removeSentence(sid, t);
+  });
+  (rem.sentences || []).forEach(x => {
+    if ((st.tomb[x.sid] || 0) >= ver(x)) return;
+    const loc = st.sentences.get(x.sid);
+    if (!loc || ver(x) > ver(loc)) { if (!loc && !localTexts.has(sameText(x.id))) gained++; st.sentences.set(x.sid, x); putS.push(x); changed++; }
+  });
+  (rem.cards || []).forEach(x => {
+    if (!st.sentences.has(x.sid)) return;
+    const loc = st.cards.get(x.cid);
+    if (!loc || ver(x) > ver(loc)) { st.cards.set(x.cid, x); putC.push(x); changed++; }
+  });
+  (rem.dict || []).forEach(x => {
+    const loc = st.dict.get(x.key);
+    if (!loc || ver(x) > ver(loc)) { st.dict.set(x.key, x); putD.push(x); }
+  });
+  if (rem.daily && rem.daily.day === daily().day) st.daily.newCount = Math.max(st.daily.newCount, rem.daily.newCount || 0);
+  dedupe(putC);
+  const okS = putS.filter(x => st.sentences.get(x.sid) === x), okC = [...new Set(putC)].filter(x => st.sentences.has(x.sid) && st.cards.get(x.cid) === x);
+  await DB.putMulti([['sentences', okS], ['cards', okC], ['dict', putD]]).catch(() => {});
+  DB.put('meta', { k: 'daily', v: st.daily }).catch(() => {});
+  DB.put('meta', { k: 'tomb', v: st.tomb }).catch(() => {});
+  return { changed, gained };
+}
+// Même phrase créée sur deux appareils (par exemple les 20 phrases de départ) : on n’en garde qu’une, avec la meilleure progression
+function dedupe(putC) {
+  const seen = new Map();
+  [...st.sentences.values()].sort((a, b) => (a.sid < b.sid ? -1 : 1)).forEach(x => {
+    const k = sameText(x.id);
+    if (!seen.has(k)) { seen.set(k, x); return; }
+    const keep = seen.get(k);
+    ['prod', 'ecoute'].forEach(t => {
+      const kc = st.cards.get(keep.sid + ':' + t), dc = st.cards.get(x.sid + ':' + t);
+      if (kc && dc && (dc.reps || 0) > (kc.reps || 0)) {
+        ['state', 'due', 'S', 'D', 'last', 'reps', 'lapses'].forEach(f => { kc[f] = dc[f]; });
+        kc.upd = Date.now(); putC.push(kc);
+      }
+    });
+    removeSentence(x.sid, Date.now());
+  });
+}
+async function findGist() {
+  if (st.settings.gistId) {
+    try { return await gh('/gists/' + st.settings.gistId); }
+    catch (e) { if (e.status !== 404) throw e; st.settings.gistId = ''; }
+  }
+  for (let page = 1; page <= 5; page++) {
+    const list = await gh('/gists?per_page=100&page=' + page);
+    const g = list.find(x => x.files && x.files[SYNC_FILE]);
+    if (g) { st.settings.gistId = g.id; saveSettings(); return await gh('/gists/' + g.id); }
+    if (list.length < 100) break;
+  }
+  return null;
+}
+async function syncNow() {
+  if (!st.settings.ghToken) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; syncDirty = false; clearTimeout(syncTimer); renderSyncStatus('Synchronisation…');
+  try {
+    const g = await findGist();
+    let report = null;
+    if (g) {
+      const f = g.files[SYNC_FILE];
+      const txt = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+      let rem = null; try { rem = JSON.parse(txt); } catch (e) {}
+      if (rem && rem.app === 'sedikit-sync') {
+        report = await mergeRemote(rem);
+        const doc = syncDoc();
+        if (syncSig(doc) !== syncSig(rem)) await gh('/gists/' + g.id, { method: 'PATCH', body: JSON.stringify({ files: { [SYNC_FILE]: { content: JSON.stringify(doc) } } }) });
+      } else {
+        await gh('/gists/' + g.id, { method: 'PATCH', body: JSON.stringify({ files: { [SYNC_FILE]: { content: JSON.stringify(syncDoc()) } } }) });
+      }
+    } else {
+      const created = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: 'Sedikit-sedikit : synchronisation de mes révisions', public: false, files: { [SYNC_FILE]: { content: JSON.stringify(syncDoc()) } } }) });
+      st.settings.gistId = created.id;
+    }
+    st.settings.lastSync = Date.now(); syncErr = ''; saveSettings();
+    if (report && report.changed) {
+      renderPhrases(); updateBadge(); if (!cur) showNext();
+      if (report.gained) toast(`${report.gained} phrase${report.gained > 1 ? 's' : ''} récupérée${report.gained > 1 ? 's' : ''} depuis ton autre appareil.`);
+    }
+  } catch (e) {
+    syncErr = e.name === 'TypeError' ? 'Pas de connexion : la synchronisation reprendra plus tard.' : e.message;
+    syncDirty = true;
+  } finally {
+    syncing = false; renderSyncStatus();
+    if (syncAgain) { syncAgain = false; syncNow(); }
+  }
+}
+function renderSyncStatus(msg) {
+  const el = $('#syncStatus'); if (!el) return;
+  if (msg) { el.textContent = msg; el.className = 'note'; return; }
+  if (!st.settings.ghToken) { el.textContent = 'Synchronisation désactivée.'; el.className = 'note'; return; }
+  if (syncErr) { el.textContent = syncErr; el.className = 'note err'; return; }
+  const t = st.settings.lastSync;
+  el.textContent = t ? `Synchronisé ${new Date(t).toLocaleString('fr-BE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.` : 'En attente de la première synchronisation.';
+  el.className = 'note';
+}
+
 /* ================= Réglages ================= */
 function fillModelSelects() {
   const fill = (sel, list, val) => {
@@ -1567,6 +1750,7 @@ function renderSettings() {
   $('#autoplay').checked = !!st.settings.autoplay;
   $('#autoBack').checked = !!st.settings.autoBack;
   $('#headphones').checked = !!st.settings.headphones;
+  $('#ghToken').value = st.settings.ghToken; renderSyncStatus();
   $('#themeSel').value = st.settings.theme || 'light';
   showBrowserRate();
   $('#cloudKey').value = st.settings.cloudKey;
@@ -1730,6 +1914,12 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
   $('#newPerDay').addEventListener('change', e => { st.settings.newPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newPerDay; saveSettings(); updateBadge(); });
   $('#listening').addEventListener('change', e => { st.settings.listening = e.target.checked; saveSettings(); updateBadge(); });
   $('#autoplay').addEventListener('change', e => { st.settings.autoplay = e.target.checked; saveSettings(); });
+  $('#syncOn').addEventListener('click', () => {
+    st.settings.ghToken = $('#ghToken').value.trim(); saveSettings();
+    if (!st.settings.ghToken) { toast('Colle d’abord ton jeton GitHub.'); return; }
+    syncNow();
+  });
+  $('#syncOff').addEventListener('click', () => { st.settings.ghToken = ''; st.settings.gistId = ''; $('#ghToken').value = ''; saveSettings(); syncErr = ''; renderSyncStatus(); });
   $('#headphones').addEventListener('change', e => { st.settings.headphones = e.target.checked; saveSettings(); });
   $('#liveModel').addEventListener('change', e => { st.settings.liveModel = e.target.value; saveSettings(); });
   document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setChatMode(b.dataset.mode)));
