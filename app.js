@@ -1,5 +1,6 @@
 'use strict';
 (() => {
+const APP_VERSION = 'Version 13, 9 décembre 2026';
 
 /* ================= Constantes ================= */
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
@@ -15,7 +16,7 @@ const STYLE = {
 };
 const AUDIO_VERSION = 2;
 const SAMPLE = 'Halo! Kamu lagi ngapain? Yuk, kita ngobrol sebentar.';
-const DEFAULTS = { ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
+const DEFAULTS = { revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
 const THEMES = ['Vie quotidienne', 'Au warung et au restaurant', 'Transports (ojek, Grab, train)', 'Entre amis', 'Au travail, entre collègues',
   'Voyage et hôtel', 'Famille et voisins', 'Courses et marché', 'Santé et pharmacie', 'Sentiments et réactions', 'Météo et nature', 'Thème libre'];
 
@@ -246,12 +247,16 @@ async function init() {
   const fix = [...st.sentences.values()].filter(x => x.source === 'base' && !x.alternatives && SEED_ALTS[x.id]);
   fix.forEach(x => { x.alternatives = seedAlts(x.id); });
   if (fix.length) await DB.putMany('sentences', fix);
+  if (!st.settings.revTypes) { st.settings.revTypes = { prod: true, lect: true, ecoute: st.settings.listening !== false, wlect: true, wprod: true }; saveSettings(); }
+  const lects = [...st.sentences.values()].filter(x => x.kind !== 'mot' && !st.cards.has(x.sid + ':lect'))
+    .map(x => ({ cid: x.sid + ':lect', sid: x.sid, type: 'lect', state: 'new', due: 0, S: 0, D: 0, last: 0, reps: 0, lapses: 0, created: x.created || 0, upd: x.created || 0 }));
+  lects.forEach(c => st.cards.set(c.cid, c)); if (lects.length) await DB.putMany('cards', lects);
   if (st.settings.modelList && st.settings.modelsV !== 2) { pickModelDefaults(st.settings.modelList.text, true); saveSettings(); }
   if (!metas.some(m => m.k === 'seeded')) {
     await addSentences(SEED.map(x => ({ ...x, alternatives: seedAlts(x.id), source: 'base' }))).saved;
     await DB.put('meta', { k: 'seeded', v: true });
   }
-  bindUI(); renderSettings(); renderPhrases(); renderJobs(); showNext(); updateBadge(); renderChat();
+  bindUI(); renderSettings(); renderPhrases(); renderJobs(); renderRevFilter(); showNext(); updateBadge(); renderChat();
   if (st.jobs.some(j => j.status === 'pending')) runJobs();
   if (chat && chat.starting) startChat(chat);
   else if (chat && chat.waiting) replyChat();
@@ -267,45 +272,69 @@ async function init() {
   window.addEventListener('online', () => { if (st.settings.ghToken) syncNow(); });
 }
 
+const PHR_TYPES = ['prod', 'lect', 'ecoute'], WORD_TYPES = ['wlect', 'wprod'];
+const isWordType = t => t === 'wlect' || t === 'wprod';
+const itemKey = x => (x.kind === 'mot' ? 'mot|' : 'phr|') + sameText(x.id);
 function addSentences(list) {
   const now = Date.now(), ss = [], cs = [];
-  const known = new Set([...st.sentences.values()].map(s => sameText(s.id)));
+  const known = new Set([...st.sentences.values()].map(itemKey));
   let skipped = 0;
   list.forEach((x, i) => {
     if (!x || !x.id || !x.fr) return;
-    if (known.has(sameText(x.id))) { skipped++; return; }
-    known.add(sameText(x.id));
+    if (known.has(itemKey(x))) { skipped++; return; }
+    known.add(itemKey(x));
     const sid = uid() + i;
     const sen = { sid, id: x.id.trim(), fr: x.fr.trim(), contexte: x.contexte || '', note: x.note || '', mots: Array.isArray(x.mots) ? x.mots : [], source: x.source || 'ia', created: now + i, upd: now + i };
-    if (Array.isArray(x.alternatives)) sen.alternatives = x.alternatives.filter(a => a && a.id && sameText(a.id) !== sameText(sen.id));
+    if (x.kind === 'mot') Object.assign(sen, { kind: 'mot', trads: x.trads || [sen.fr], nature: x.nature || '', racine: x.racine || '', exId: x.exId || '', exFr: x.exFr || '' });
+    else if (Array.isArray(x.alternatives)) sen.alternatives = x.alternatives.filter(a => a && a.id && sameText(a.id) !== sameText(sen.id));
     ss.push(sen);
-    ['prod', 'ecoute'].forEach(t => cs.push({ cid: sid + ':' + t, sid, type: t, state: 'new', due: 0, S: 0, D: 0, last: 0, reps: 0, lapses: 0, created: now + i, upd: now + i }));
+    (x.kind === 'mot' ? WORD_TYPES : PHR_TYPES).forEach(t => cs.push({ cid: sid + ':' + t, sid, type: t, state: 'new', due: 0, S: 0, D: 0, last: 0, reps: 0, lapses: 0, created: now + i, upd: now + i }));
   });
-  ss.forEach(s => st.sentences.set(s.sid, s)); cs.forEach(c => st.cards.set(c.cid, c));
+  ss.forEach(x => st.sentences.set(x.sid, x)); cs.forEach(c => st.cards.set(c.cid, c));
   const saved = ss.length ? DB.putMulti([['sentences', ss], ['cards', cs]]).catch(() => toast('Impossible d’enregistrer sur cet appareil.', true)) : Promise.resolve();
   if (ss.length) scheduleSync();
   return { added: ss.length, skipped, saved };
 }
+function entryToWord(e) {
+  return { kind: 'mot', id: e.mot, fr: (e.traductions || [])[0] || '', trads: e.traductions || [], nature: e.nature || '', racine: e.kata_dasar || '',
+    note: e.explication || '', exId: e.exemple_id || '', exFr: e.exemple_fr || '', source: 'dico' };
+}
+const wordItem = mot => [...st.sentences.values()].find(x => x.kind === 'mot' && sameText(x.id) === sameText(mot));
 
 /* ================= File de révision ================= */
 function daily() {
   const k = new Date(dayStart(Date.now())).toDateString();
-  if (st.daily.day !== k) st.daily = { day: k, newCount: 0 };
+  if (st.daily.day !== k) st.daily = { day: k, newCount: 0, newWords: 0 };
   return st.daily;
 }
-const active = c => st.sentences.has(c.sid) && (st.settings.listening || c.type === 'prod');
+const TYPE_LABEL = { prod: 'Phrases FR → ID', lect: 'Phrases ID → FR', ecoute: 'Écoute', wlect: 'Mots ID → FR', wprod: 'Mots FR → ID' };
+const typeOn = t => !!(st.settings.revTypes || {})[t];
+const active = c => st.sentences.has(c.sid) && typeOn(c.type);
 function dueCards(limit) {
   return [...st.cards.values()].filter(c => c.state !== 'new' && active(c) && c.due <= limit).sort((a, b) => a.due - b.due);
 }
+// La première carte d’un élément (par ordre de difficulté) ouvre la voie aux autres, le lendemain
+function leadType(sid) {
+  const x = st.sentences.get(sid); if (!x) return null;
+  return (x.kind === 'mot' ? WORD_TYPES : PHR_TYPES).find(t => typeOn(t) && st.cards.has(sid + ':' + t));
+}
 function eligibleNew() {
-  const left = Math.max(0, st.settings.newPerDay - daily().newCount);
-  if (!left) return [];
-  const today = dayStart(Date.now());
-  return [...st.cards.values()].filter(c => {
-    if (c.state !== 'new' || !active(c)) return false;
-    if (c.type === 'ecoute') { const sib = st.cards.get(c.sid + ':prod'); return sib && sib.state !== 'new' && sib.last < today; }
-    return true;
-  }).sort((a, b) => (a.type === b.type ? 0 : a.type === 'ecoute' ? -1 : 1) || a.created - b.created).slice(0, left);
+  const d = daily(), today = dayStart(Date.now());
+  const leftP = Math.max(0, st.settings.newPerDay - (d.newCount || 0)), leftW = Math.max(0, (st.settings.newWordsPerDay ?? 10) - (d.newWords || 0));
+  if (!leftP && !leftW) return [];
+  const ok = c => {
+    const lead = leadType(c.sid); if (c.type === lead) return true;
+    const lc = st.cards.get(c.sid + ':' + lead); return lc && lc.state !== 'new' && lc.last < today;
+  };
+  const cand = [...st.cards.values()].filter(c => c.state === 'new' && active(c) && ok(c))
+    .sort((a, b) => ((a.type === leadType(a.sid)) - (b.type === leadType(b.sid))) || a.created - b.created);
+  const out = [], seen = new Set(); let p = 0, w = 0;
+  for (const c of cand) {
+    if (seen.has(c.sid)) continue;
+    if (isWordType(c.type)) { if (w >= leftW) continue; w++; } else { if (p >= leftP) continue; p++; }
+    seen.add(c.sid); out.push(c);
+  }
+  return out;
 }
 let cur = null, revealed = false, lastCid = null;
 function pickCard() {
@@ -319,6 +348,11 @@ function updateBadge() {
   const due = dueCards(Date.now()).length, nw = eligibleNew().length;
   $('#badge').textContent = due + nw ? String(due + nw) : '';
   $('#counts').innerHTML = `<span><b>${due}</b>à revoir</span><span><b>${nw}</b>nouvelles</span>`;
+}
+function renderRevFilter() {
+  const on = Object.keys(TYPE_LABEL).filter(typeOn);
+  $('#revSummary').textContent = on.length === 5 ? 'tout' : on.map(t => TYPE_LABEL[t]).join(', ');
+  $('#revTypes').innerHTML = Object.entries(TYPE_LABEL).map(([t, l]) => `<button data-t="${t}" aria-pressed="${typeOn(t)}">${esc(l)}</button>`).join('');
 }
 
 /* ================= Affichage des cartes ================= */
@@ -338,58 +372,75 @@ function showNext() {
     const when = next ? new Date(next.due).toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long' }) : null;
     area.innerHTML = `<div class="card done"><h2 style="margin:0">Terminé pour aujourd’hui</h2>
       <p>${when ? 'Prochaine révision : ' + esc(when) + '.' : 'Aucune carte en attente.'}</p>
-      <p class="note">Tu peux ajouter de nouvelles phrases ou augmenter le nombre de nouvelles cartes par jour dans les réglages.</p>
-      <button class="btn primary" data-go="phr">Ajouter des phrases</button></div>`;
+      <p class="note">Tu peux ajouter des phrases ou des mots, choisir d’autres types de cartes ci-dessus, ou augmenter le nombre de nouvelles cartes par jour dans les réglages.</p>
+      <button class="btn primary" data-go="phr">Ajouter des phrases ou des mots</button></div>`;
     return;
   }
-  const s = st.sentences.get(cur.sid);
-  if (cur.type === 'prod') {
-    area.innerHTML = `<article class="card"><div class="front">
-      <p class="task">Dis-le en indonésien</p>
-      <p class="big">${esc(s.fr)}</p>
-      ${s.contexte ? `<p class="ctx">${esc(s.contexte)}</p>` : ''}
-      <label class="sr" for="answer">Ta réponse</label>
-      <textarea id="answer" rows="2" placeholder="Ta réponse (facultatif)" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
-      <button class="btn primary wide" id="reveal">Voir la réponse</button></div></article>`;
-  } else {
-    area.innerHTML = `<article class="card"><div class="front">
-      <p class="task">Écoute et comprends</p>
-      <button class="bigplay" id="bigplay" aria-label="Écouter la phrase">▶</button>
-      ${s.contexte ? `<p class="ctx" style="text-align:center">${esc(s.contexte)}</p>` : ''}
-      <button class="btn primary wide" id="reveal">Voir la réponse</button></div></article>`;
+  const s = st.sentences.get(cur.sid), t = cur.type;
+  const answerBox = `<label class="sr" for="answer">Ta réponse</label>
+      <textarea id="answer" rows="2" placeholder="Ta réponse (facultatif)" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>`;
+  const front = {
+    prod: `<p class="task">Dis-le en indonésien</p><p class="big">${esc(s.fr)}</p>${s.contexte ? `<p class="ctx">${esc(s.contexte)}</p>` : ''}${answerBox}`,
+    lect: `<p class="task">Traduis en français</p><p class="big" lang="id">${sentenceHTML(s.id)}</p>
+      <button class="say" id="sayFront">▶ Écouter</button>${s.contexte ? `<p class="ctx">${esc(s.contexte)}</p>` : ''}`,
+    ecoute: `<p class="task">Écoute et comprends</p><button class="bigplay" id="bigplay" aria-label="Écouter la phrase">▶</button>
+      ${s.contexte ? `<p class="ctx" style="text-align:center">${esc(s.contexte)}</p>` : ''}`,
+    wlect: `<p class="task">Que veut dire ce mot ?</p><p class="big word" lang="id">${esc(s.id)}</p><button class="say" id="sayFront">▶ Écouter</button>`,
+    wprod: `<p class="task">Comment dit-on en indonésien ?</p><p class="big word">${esc(s.fr)}</p>${s.nature ? `<p class="ctx">${esc(s.nature)}</p>` : ''}${answerBox}`
+  }[t];
+  area.innerHTML = `<article class="card"><div class="front">${front}<button class="btn primary wide" id="reveal">Voir la réponse</button></div></article>`;
+  if (t === 'ecoute') {
     $('#bigplay').addEventListener('click', e => speak(s.id, 'phrase', e.currentTarget));
     speak(s.id, 'phrase', $('#bigplay'), null, true);
   }
+  const sf = $('#sayFront'); if (sf) sf.addEventListener('click', e => speak(s.id, t === 'wlect' ? 'mot' : 'phrase', e.currentTarget));
+  area.querySelectorAll('.front [data-w]').forEach(b => b.addEventListener('click', () => openWord(b.dataset.w, s)));
   $('#reveal').addEventListener('click', reveal);
-  if (cur.type === 'prod') prefetch(s.id);
+  if (t === 'prod') prefetch(s.id);
+  if (t === 'wprod') prefetch(s.id);
+  if (t === 'lect') prefetchWords(s.id);
 }
 function reveal() {
   if (!cur || revealed) return;
   revealed = true;
-  const s = st.sentences.get(cur.sid);
-  const typed = cur.type === 'prod' && $('#answer') ? $('#answer').value.trim() : '';
+  const s = st.sentences.get(cur.sid), t = cur.type;
+  const typed = $('#answer') ? $('#answer').value.trim() : '';
   const now = Date.now(), opts = scheduleAll(cur, now);
   const card = $('#cardArea .card');
   $('#reveal').remove();
   const ans = $('#answer'); if (ans) ans.readOnly = true;
-  card.insertAdjacentHTML('beforeend', `<div class="back">
-      <p class="big" lang="id">${sentenceHTML(s.id)}</p>
-      <button class="say" id="sayBack">▶ Écouter</button>
-      ${cur.type === 'ecoute' ? `<p class="fr">${esc(s.fr)}</p>` : ''}
+  let back;
+  if (isWordType(t)) {
+    const ok = typed && sameText(typed) === sameText(s.id);
+    back = `${t === 'wprod' ? `<p class="big word" lang="id">${esc(s.id)}</p><button class="say" id="sayBack">▶ Écouter</button>` : ''}
+      ${typed ? (ok ? '<p class="good" style="margin-top:.6rem">✓ Exact</p>' : `<p class="yours">Ta réponse : ${esc(typed)}</p>`) : ''}
+      <ol class="senses bigsenses">${(s.trads && s.trads.length ? s.trads : [s.fr]).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+      ${s.nature ? `<p class="gram">${esc(s.nature)}</p>` : ''}
+      ${s.racine && norm(s.racine) !== norm(s.id) ? `<p class="gram">Racine : <button class="root" data-w="${esc(s.racine)}">${esc(s.racine)}</button></p>` : ''}
+      ${s.exId ? `<div class="example"><p lang="id">${sentenceHTML(s.exId)}</p><p class="fr">${esc(s.exFr)}</p>
+        <button class="say" id="sayEx">▶ Écouter l’exemple</button></div>` : ''}
+      ${s.note ? `<p class="expl">${esc(s.note)}</p>` : ''}`;
+  } else {
+    back = `${t === 'lect' ? `<p class="big">${esc(s.fr)}</p>` : `<p class="big" lang="id">${sentenceHTML(s.id)}</p><button class="say" id="sayBack">▶ Écouter</button>`}
+      ${t === 'ecoute' ? `<p class="fr">${esc(s.fr)}</p>` : ''}
       ${s.note ? `<p class="expl">${esc(s.note)}</p>` : ''}
       ${s.mots && s.mots.length ? `<div class="kw">${s.mots.map(m => `<button data-w="${esc(m.w)}">${esc(m.w)} <i>${esc(m.fr)}</i></button>`).join('')}</div>` : ''}
-      ${typed ? '<div class="checkres" id="checkBox"></div>' : ''}
-      <div class="alts" id="alts"></div>
-    </div>
+      ${typed && t === 'prod' ? '<div class="checkres" id="checkBox"></div>' : ''}
+      <div class="alts" id="alts"></div>`;
+  }
+  card.insertAdjacentHTML('beforeend', `<div class="back">${back}</div>
     <div class="rate">
       ${['À revoir', 'Difficile', 'Bien', 'Facile'].map((l, i) => `<button class="g${i + 1}" data-g="${i + 1}"><b>${l}</b><span>${fmtNext(opts[i], now)}</span></button>`).join('')}
     </div>`);
-  $('#sayBack').addEventListener('click', e => speak(s.id, 'phrase', e.currentTarget));
-  card.querySelectorAll('.back [data-w]').forEach(b => b.addEventListener('click', () => openWord(b.dataset.w, s)));
+  const sb = $('#sayBack'); if (sb) sb.addEventListener('click', e => speak(s.id, isWordType(t) ? 'mot' : 'phrase', e.currentTarget));
+  const sx = $('#sayEx'); if (sx) sx.addEventListener('click', e => speak(s.exId, 'phrase', e.currentTarget));
+  card.querySelectorAll('.back [data-w]').forEach(b => b.addEventListener('click', () => openWord(b.dataset.w, isWordType(t) ? { id: s.exId, mots: [] } : s)));
   card.querySelectorAll('.rate button').forEach(b => b.addEventListener('click', () => rate(+b.dataset.g)));
+  if (isWordType(t)) { prefetchWords(s.exId); return; }
   renderAlts(s);
-  if (typed) renderCheck(s, typed);
-  if (cur.type === 'prod' && st.settings.autoBack) speak(s.id, 'phrase', $('#sayBack'), null, true);
+  prefetchWords(s.id);
+  if (typed && t === 'prod') renderCheck(s, typed);
+  if (t === 'prod' && st.settings.autoBack) speak(s.id, 'phrase', $('#sayBack'), null, true);
 }
 function renderAlts(s, box = $('#alts')) {
   if (!box) return;
@@ -452,7 +503,7 @@ async function rate(g) {
   if (!cur || !revealed) return;
   const now = Date.now(), n = scheduleAll(cur, now)[g - 1];
   delete n._ivl;
-  if (cur.state === 'new') { daily().newCount++; DB.put('meta', { k: 'daily', v: st.daily }).catch(() => {}); }
+  if (cur.state === 'new') { const d = daily(); if (isWordType(cur.type)) d.newWords = (d.newWords || 0) + 1; else d.newCount = (d.newCount || 0) + 1; DB.put('meta', { k: 'daily', v: st.daily }).catch(() => {}); }
   n.upd = now; st.cards.set(n.cid, n); lastCid = n.cid; scheduleSync();
   DB.put('cards', n).catch(() => toast('Impossible d’enregistrer ta progression sur cet appareil.', true));
   stopAudio();
@@ -878,17 +929,62 @@ Si le mot est mal orthographié ou écrit à la néerlandaise (ex. : « kantoor 
 - exemple_id : une phrase simple et naturelle dans le registre cible${ctx ? ', différente de la phrase donnée' : ''}.
 - exemple_fr : sa traduction française naturelle.`;
 }
+const BATCH_SCHEMA = { type: 'OBJECT', properties: { entrees: { type: 'ARRAY', items: { type: 'OBJECT',
+  properties: { forme: { type: 'STRING' }, ...DICT_SCHEMA.properties }, required: ['forme'].concat(DICT_SCHEMA.required) } } }, required: ['entrees'] };
+const wordInflight = new Map(); let prefetchLog = [];
+// Prépare d’un coup les fiches de tous les mots d’une phrase, pendant que tu la lis
+function prefetchWords(text) {
+  if (!st.settings.apiKey || !text) return;
+  const now = Date.now(); prefetchLog = prefetchLog.filter(x => now - x < 60000);
+  if (prefetchLog.length >= 3) return;
+  const forms = [...new Set(String(text).match(/[\p{L}\d'’-]*[\p{L}\d]/gu) || [])]
+    .filter(w => { const k = norm(w); return k && !/^\d+$/.test(k) && !st.dict.has(k) && !wordInflight.has(k); }).slice(0, 12);
+  if (!forms.length) return;
+  prefetchLog.push(now);
+  const p = aiJSON(`Phrase : « ${text} ».
+Pour chacun de ces mots, tels qu’ils apparaissent dans la phrase : ${forms.map(f => '« ' + f + ' »').join(', ')}, donne une entrée de dictionnaire concise.
+- forme : le mot exactement comme je te l’ai donné.
+- mot : le mot indonésien.
+- kata_dasar : sa racine (identique s’il n’a pas d’affixe).
+- nature : nature grammaticale, en français.
+- traductions : 1 à 3 sens en français, en commençant par le sens qu’il a dans cette phrase.
+- explication : 1 phrase courte en français (affixe, forme parlée et forme standard, nuance).
+- exemple_id : une autre phrase simple et naturelle dans le registre cible.
+- exemple_fr : sa traduction.`, BATCH_SCHEMA, true).then(r => {
+    (r.entrees || []).forEach(x => {
+      const { forme, ...e } = x, k = norm(forme || x.mot); if (!k) return;
+      const rec = { key: k, ...e, at: 0, upd: Date.now() };
+      if (!st.dict.has(k)) { st.dict.set(k, rec); DB.put('dict', rec).catch(() => {}); }
+      const k2 = norm(e.mot); if (k2 && !st.dict.has(k2)) st.dict.set(k2, { ...rec, key: k2 });
+    });
+    scheduleSync();
+  }).catch(() => {}).finally(() => forms.forEach(f => wordInflight.delete(norm(f))));
+  forms.forEach(f => wordInflight.set(norm(f), p));
+}
+async function singleLookup(q, ctx, key) {
+  const r = await aiJSON(dictPrompt(q, ctx), DICT_SCHEMA, true);
+  const e = { key, ...r, at: Date.now(), upd: Date.now() }; scheduleSync();
+  st.dict.set(key, e);
+  const k2 = norm(r.mot);
+  if (k2 && k2 !== key && !st.dict.has(k2)) st.dict.set(k2, { ...e, key: k2 });
+  DB.put('dict', e).catch(() => {});
+  return e;
+}
 async function lookup(q, ctx) {
   const key = norm(q) || q.toLowerCase().trim();
   let e = st.dict.get(key);
   if (!e) {
-    const r = await aiJSON(dictPrompt(q, ctx), DICT_SCHEMA, true);
-    e = { key, ...r, at: Date.now(), upd: Date.now() }; scheduleSync();
-    st.dict.set(key, e);
-    const k2 = norm(r.mot);
-    if (k2 && k2 !== key && !st.dict.has(k2)) st.dict.set(k2, { ...e, key: k2 });
-    DB.put('dict', e).catch(() => {});
-  } else { e.at = Date.now(); DB.put('dict', e).catch(() => {}); }
+    // Une préparation groupée est en cours : on lui laisse un court instant, puis on lance aussi une recherche directe
+    const pend = wordInflight.get(key);
+    if (pend) e = await Promise.race([pend.then(() => st.dict.get(key)), sleep(1200).then(() => null)]);
+    if (!e) {
+      const single = singleLookup(q, ctx, key);
+      e = pend ? await Promise.race([single, pend.then(() => st.dict.get(key) || single)]) : await single;
+    }
+    e.at = Date.now(); DB.put('dict', e).catch(() => {});
+    return e;
+  }
+  e.at = Date.now(); DB.put('dict', e).catch(() => {});
   return e;
 }
 function entryHTML(e) {
@@ -900,13 +996,20 @@ function entryHTML(e) {
     <p>${esc(e.explication)}</p>
     <div class="example"><p lang="id">${sentenceHTML(e.exemple_id)}</p><p class="fr">${esc(e.exemple_fr)}</p>
       <button class="say" data-say-ex="1">▶ Écouter l’exemple</button></div>
-    <button class="btn" data-addex="1">Ajouter l’exemple à mes révisions</button>`;
+    <div class="row" style="margin-top:.4rem"><button class="btn primary" data-learn="1" ${wordItem(e.mot) ? 'disabled' : ''}>${wordItem(e.mot) ? 'Dans tes mots ✓' : 'Apprendre ce mot'}</button>
+    <button class="btn" data-addex="1">Ajouter l’exemple à mes révisions</button></div>`;
 }
 function wireEntry(box, e) {
   const sw = box.querySelector('[data-say-word]'); if (sw) sw.addEventListener('click', ev => speak(e.mot, 'mot', ev.currentTarget));
   const sx = box.querySelector('[data-say-ex]'); if (sx) sx.addEventListener('click', ev => speak(e.exemple_id, 'phrase', ev.currentTarget));
   const rt = box.querySelector('[data-root]'); if (rt) rt.addEventListener('click', () => showEntry(box, rt.dataset.root));
   box.querySelectorAll('.example [data-w]').forEach(b => b.addEventListener('click', () => showEntry(box, b.dataset.w, e.exemple_id)));
+  const learn = box.querySelector('[data-learn]');
+  if (learn) learn.addEventListener('click', () => {
+    learn.disabled = true; learn.textContent = 'Dans tes mots ✓';
+    addSentences([entryToWord(e)]);
+    setTimeout(() => { renderWords(); updateBadge(); if (!cur && $('#view-rev').classList.contains('active')) showNext(); }, 0);
+  });
   const add = box.querySelector('[data-addex]');
   if (add) add.addEventListener('click', () => {
     add.disabled = true; add.textContent = 'Ajouté à tes révisions ✓';
@@ -945,7 +1048,7 @@ function openDict() {
 function wireDict() {
   const res = $('#dictRes');
   $('#dictForm').addEventListener('submit', ev => { ev.preventDefault(); const q = $('#dictQ').value.trim(); if (q) { showEntry(res, q); } });
-  const seen = new Set(), hist = [...st.dict.values()].sort((a, b) => b.at - a.at).filter(e => { const k = norm(e.mot); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 60);
+  const seen = new Set(), hist = [...st.dict.values()].filter(e => e.at).sort((a, b) => b.at - a.at).filter(e => { const k = norm(e.mot); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 60);
   $('#dictHist').innerHTML = hist.length ? hist.map(e => `<li><button data-k="${esc(e.key)}" lang="id">${esc(e.mot)}</button></li>`).join('') : '<li class="note">Les mots que tu consultes apparaîtront ici, et resteront disponibles hors ligne.</li>';
   $('#dictHist').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     const e = st.dict.get(b.dataset.k); if (e) { res.innerHTML = entryHTML(e); wireEntry(res, e); res.scrollIntoView({ block: 'start' }); }
@@ -1014,8 +1117,10 @@ async function runTutor(th) {
 
 /* ================= Mes phrases ================= */
 function whenLabel(sid) {
-  const c = st.cards.get(sid + ':prod');
-  if (!c || c.state === 'new') return 'Nouvelle';
+  const x = st.sentences.get(sid);
+  const cs = (x && x.kind === 'mot' ? WORD_TYPES : PHR_TYPES).map(t => st.cards.get(sid + ':' + t)).filter(c => c && c.state !== 'new');
+  if (!cs.length) return x && x.kind === 'mot' ? 'Nouveau' : 'Nouvelle';
+  const c = cs.sort((a, b) => a.due - b.due)[0];
   const days = Math.round((dayStart(c.due) - dayStart(Date.now())) / DAY);
   if (days <= 0) return 'À revoir aujourd’hui';
   if (days === 1) return 'Prochaine révision demain';
@@ -1042,7 +1147,7 @@ function openPhrase(sid) {
       ['Explique-moi le vocabulaire', 'Décompose la phrase mot à mot', 'Donne-moi d’autres exemples']));
     body.querySelector('[data-ps="del"]').addEventListener('click', async () => { if (await deleteSentence(s.sid)) closeSheet(); });
     renderAlts(s, body.querySelector('.palts'));
-    prefetch(s.id);
+    prefetch(s.id); prefetchWords(s.id);
   });
 }
 async function deleteSentence(sid) {
@@ -1061,11 +1166,57 @@ function removeSentence(sid, when) {
   DB.del('sentences', sid).catch(() => {}); ['prod', 'ecoute'].forEach(t => DB.del('cards', sid + ':' + t).catch(() => {}));
   DB.put('meta', { k: 'tomb', v: st.tomb }).catch(() => {});
 }
+function renderWords() {
+  const box = $('#wordList'); if (!box) return;
+  const q = sameText($('#wordSearch').value || '');
+  const all = [...st.sentences.values()].filter(x => x.kind === 'mot');
+  const list = all.sort((a, b) => a.id.localeCompare(b.id, 'id')).filter(x => !q || sameText(x.id).includes(q) || sameText((x.trads || []).join(' ')).includes(q));
+  $('#wordCount').textContent = `(${all.length})`;
+  box.innerHTML = list.length ? list.map(x => `<li>
+      <button class="popen" data-wopen="${x.sid}"><span class="id" lang="id">${esc(x.id)}</span><span class="fr">${esc((x.trads && x.trads.length ? x.trads : [x.fr]).slice(0, 3).join(', '))}</span><span class="when">${whenLabel(x.sid)}</span></button>
+      <div class="acts"><button class="icon" data-wplay="${x.sid}" aria-label="Écouter">▶</button></div></li>`).join('')
+    : `<li><span class="note">${all.length ? 'Aucun mot ne correspond.' : 'Aucun mot pour l’instant. Dans le dictionnaire, touche « Apprendre ce mot », ou ajoute ci-dessus des mots que tu as déjà consultés.'}</span></li>`;
+}
+function openWordItem(sid) {
+  const x = st.sentences.get(sid); if (!x) return;
+  const e = { mot: x.id, kata_dasar: x.racine, nature: x.nature, traductions: x.trads && x.trads.length ? x.trads : [x.fr], explication: x.note, exemple_id: x.exId, exemple_fr: x.exFr };
+  showSheet('Mot', body => {
+    body.innerHTML = `<div class="wordBox">${entryHTML(e)}</div><p class="note">${esc(whenLabel(sid))}.</p>
+      <div class="row"><button class="btn" data-wask="1">Poser une question au prof</button><button class="btn danger" data-wdel="1">Retirer de mes mots</button></div>`;
+    wireEntry(body.querySelector('.wordBox'), e);
+    body.querySelector('[data-wask]').addEventListener('click', () => openTutor('mot:' + sid, `Mot étudié : « ${x.id} » (${x.nature}) : ${(e.traductions || []).join(', ')}. Exemple : « ${x.exId} » (${x.exFr}).`,
+      `<p lang="id"><b>${esc(x.id)}</b></p><p>${esc(e.traductions.join(', '))}</p>`, ['Comment l’utiliser ?', 'Donne-moi d’autres exemples', 'Quels mots de la même famille ?']));
+    body.querySelector('[data-wdel]').addEventListener('click', () => {
+      if (!confirm(`Retirer « ${x.id} » de tes mots et sa progression ?`)) return;
+      removeSentence(sid, Date.now()); scheduleSync(); renderWords(); updateBadge(); closeSheet();
+    });
+  });
+}
+function openAddConsulted() {
+  const items = [...st.dict.values()].filter(e => e.at && e.mot && !wordItem(e.mot)).sort((a, b) => b.at - a.at);
+  const seenW = new Set(), list = items.filter(e => { const k = sameText(e.mot); if (seenW.has(k)) return false; seenW.add(k); return true; }).slice(0, 80);
+  openSheet('Mots consultés', list.length ? `<p class="note">Coche les mots que tu veux apprendre.</p>
+    <ul class="plist preview">${list.map((e, i) => `<li><input type="checkbox" id="cw${i}" checked><label for="cw${i}" style="margin:0;font-weight:400"><b lang="id">${esc(e.mot)}</b> <span class="fr">${esc((e.traductions || []).slice(0, 2).join(', '))}</span></label></li>`).join('')}</ul>
+    <button class="btn primary wide" id="cwAdd">Ajouter à mes mots</button>` : '<p>Tous les mots que tu as consultés sont déjà dans ta liste.</p>', body => {
+    const b = body.querySelector('#cwAdd'); if (!b) return;
+    b.addEventListener('click', () => {
+      const r = addSentences(list.filter((e, i) => body.querySelector('#cw' + i).checked).map(entryToWord));
+      toast(`${r.added} mot${r.added > 1 ? 's' : ''} ajouté${r.added > 1 ? 's' : ''}.`);
+      closeSheet(); renderWords(); updateBadge();
+    });
+  });
+}
+function setPhrMode(mode) {
+  document.querySelectorAll('#phrSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pm === mode)));
+  $('#phrPhrases').hidden = mode !== 'phr'; $('#phrMots').hidden = mode !== 'mot';
+  if (mode === 'mot') renderWords(); else renderPhrases();
+}
 function renderPhrases() {
   const q = sameText($('#phrSearch').value || '');
-  const list = [...st.sentences.values()].sort((a, b) => b.created - a.created)
+  const phr = [...st.sentences.values()].filter(x => x.kind !== 'mot');
+  const list = phr.sort((a, b) => b.created - a.created)
     .filter(s => !q || sameText(s.id).includes(q) || sameText(s.fr).includes(q));
-  $('#phrCount').textContent = `(${st.sentences.size})`;
+  $('#phrCount').textContent = `(${phr.length})`;
   $('#phrList').innerHTML = list.length ? list.map(s => `<li>
       <button class="popen" data-open="${s.sid}"><span class="id" lang="id">${esc(s.id)}</span><span class="fr">${esc(s.fr)}</span><span class="when">${whenLabel(s.sid)}</span></button>
       <div class="acts"><button class="icon" data-play="${s.sid}" aria-label="Écouter">▶</button>
@@ -1196,6 +1347,7 @@ async function replyChat() {
     if (chat !== c) return;
     last.corr = r.correction; c.msgs.push({ role: 'ai', id: r.reponse_id, fr: r.reponse_fr });
     prefetch(r.reponse_id, c.voice); if (r.correction && r.correction.naturel) prefetch(r.correction.naturel, c.voice);
+    prefetchWords(r.reponse_id);
   } catch (e) { if (chat !== c) return; c.replyError = errMsg(e); }
   c.waiting = false; saveChat(); renderChat();
   if (!c.replyError) autoplayLast();
@@ -1645,7 +1797,7 @@ async function mergeRemote(rem) {
     const loc = st.dict.get(x.key);
     if (!loc || ver(x) > ver(loc)) { st.dict.set(x.key, x); putD.push(x); }
   });
-  if (rem.daily && rem.daily.day === daily().day) st.daily.newCount = Math.max(st.daily.newCount, rem.daily.newCount || 0);
+  if (rem.daily && rem.daily.day === daily().day) { st.daily.newCount = Math.max(st.daily.newCount || 0, rem.daily.newCount || 0); st.daily.newWords = Math.max(st.daily.newWords || 0, rem.daily.newWords || 0); }
   dedupe(putC);
   const okS = putS.filter(x => st.sentences.get(x.sid) === x), okC = [...new Set(putC)].filter(x => st.sentences.has(x.sid) && st.cards.get(x.cid) === x);
   await DB.putMulti([['sentences', okS], ['cards', okC], ['dict', putD]]).catch(() => {});
@@ -1657,7 +1809,7 @@ async function mergeRemote(rem) {
 function dedupe(putC) {
   const seen = new Map();
   [...st.sentences.values()].sort((a, b) => (a.sid < b.sid ? -1 : 1)).forEach(x => {
-    const k = sameText(x.id);
+    const k = itemKey(x);
     if (!seen.has(k)) { seen.set(k, x); return; }
     const keep = seen.get(k);
     ['prod', 'ecoute'].forEach(t => {
@@ -1746,7 +1898,7 @@ function renderSettings() {
   fillModelSelects();
   $('#speed').value = String(st.settings.speed);
   $('#newPerDay').value = st.settings.newPerDay;
-  $('#listening').checked = !!st.settings.listening;
+  $('#newWordsPerDay').value = st.settings.newWordsPerDay ?? 10;
   $('#autoplay').checked = !!st.settings.autoplay;
   $('#autoBack').checked = !!st.settings.autoBack;
   $('#headphones').checked = !!st.settings.headphones;
@@ -1801,8 +1953,10 @@ function renderStats() {
   const cards = [...st.cards.values()].filter(c => c.type === 'prod');
   const learned = cards.filter(c => c.state === 'review').length;
   const solid = cards.filter(c => c.state === 'review' && c.S >= 21).length;
+  const nPhr = [...st.sentences.values()].filter(x => x.kind !== 'mot').length, nMot = st.sentences.size - nPhr;
   const words = new Set([...st.dict.values()].map(e => norm(e.mot))).size;
-  $('#stats').textContent = `Phrases : ${st.sentences.size}. Déjà vues : ${learned}. Bien ancrées (révision espacée de 3 semaines ou plus) : ${solid}. Mots dans ton dictionnaire : ${words}.`;
+  $('#stats').textContent = `Phrases : ${nPhr}. Déjà vues : ${learned}. Bien ancrées (révision espacée de 3 semaines ou plus) : ${solid}. Mots à apprendre : ${nMot}. Mots dans ton dictionnaire : ${words}.`;
+  $('#appVersion').textContent = APP_VERSION;
 }
 async function doExport() {
   const data = { app: 'sedikit-sedikit', version: 1, exported: new Date().toISOString(),
@@ -1853,7 +2007,7 @@ function bindUI() {
   $('#theme').innerHTML = THEMES.map(t => `<option>${esc(t)}</option>`).join('');
   $('#genBtn').addEventListener('click', e => {
     const theme = $('#theme').value;
-    const known = [...st.sentences.values()].slice(-80).map(s => s.id).join(' | ');
+    const known = [...st.sentences.values()].filter(x => x.kind !== 'mot').slice(-80).map(x => x.id).join(' | ');
     addJob('gen', `5 phrases : ${theme}`, `Génère 5 nouvelles phrases ${theme === 'Thème libre' ? 'sur des situations variées de la vie en Indonésie' : `sur le thème « ${theme} »`}.
 Varie les structures : questions, négation (nggak, belum, jangan), aspect (udah, lagi, baru, mau), passif en di-, verbes en me-/ber-, suffixes -nya, -in ou -kan quand c’est naturel.
 - id : la phrase en indonésien, dans le registre cible.
@@ -1912,7 +2066,22 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
   $('#voiceList').addEventListener('click', e => { const t = e.target.closest('[data-test]'); if (t) speak(SAMPLE, 'phrase', t, t.dataset.test); });
   $('#speed').addEventListener('change', e => { st.settings.speed = +e.target.value; saveSettings(); });
   $('#newPerDay').addEventListener('change', e => { st.settings.newPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newPerDay; saveSettings(); updateBadge(); });
-  $('#listening').addEventListener('change', e => { st.settings.listening = e.target.checked; saveSettings(); updateBadge(); });
+  $('#newWordsPerDay').addEventListener('change', e => { st.settings.newWordsPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newWordsPerDay; saveSettings(); updateBadge(); });
+  $('#revTypes').addEventListener('click', e => {
+    const b = e.target.closest('[data-t]'); if (!b) return;
+    const next = { ...st.settings.revTypes, [b.dataset.t]: !typeOn(b.dataset.t) };
+    if (!Object.values(next).some(Boolean)) { toast('Garde au moins un type de carte.'); return; }
+    st.settings.revTypes = next; saveSettings(); renderRevFilter();
+    if (!revealed || (cur && !typeOn(cur.type))) showNext(); else updateBadge();
+  });
+  document.querySelectorAll('#phrSeg button').forEach(b => b.addEventListener('click', () => setPhrMode(b.dataset.pm)));
+  $('#wordSearch').addEventListener('input', renderWords);
+  $('#addConsulted').addEventListener('click', openAddConsulted);
+  $('#wordList').addEventListener('click', e => {
+    const o = e.target.closest('[data-wopen]'), pl = e.target.closest('[data-wplay]');
+    if (o) openWordItem(o.dataset.wopen);
+    if (pl) { const x = st.sentences.get(pl.dataset.wplay); if (x) speak(x.id, 'mot', pl); }
+  });
   $('#autoplay').addEventListener('change', e => { st.settings.autoplay = e.target.checked; saveSettings(); });
   $('#syncOn').addEventListener('click', () => {
     st.settings.ghToken = $('#ghToken').value.trim(); saveSettings();

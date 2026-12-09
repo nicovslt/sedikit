@@ -214,6 +214,16 @@ textarea{resize:vertical;min-height:3.2rem}
 .composer textarea{flex:1;min-height:2.9rem;max-height:9rem}
 .composer .btn{padding:.7rem 1rem}
 
+/* Types de cartes et mots */
+.revfilter{margin:.2rem 0 .8rem}
+.revfilter summary{cursor:pointer;font-weight:700;padding:.3rem 0}
+.revfilter .chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
+.revfilter .chips button{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:.35rem .8rem;font-size:.92rem;color:var(--muted)}
+.revfilter .chips button[aria-pressed=true]{background:var(--leaf);border-color:var(--leaf);color:#fff}
+.big.word{font-size:clamp(1.8rem,7vw,2.4rem);font-weight:700}
+.bigsenses{font-size:1.1rem;margin:.8rem 0 .4rem}
+.back .example{background:var(--surface)}
+
 /* Oral */
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;padding:3px;background:var(--surface);margin:.3rem 0 1rem}
 .seg button{border:none;background:none;border-radius:999px;padding:.4rem 1.2rem;font-weight:700;color:var(--muted)}
@@ -263,6 +273,8 @@ textarea{resize:vertical;min-height:3.2rem}
 
 <main>
   <section id="view-rev" class="view active" aria-label="Révisions">
+    <details class="revfilter"><summary>Que réviser ? <span class="note" id="revSummary"></span></summary>
+      <div class="chips" id="revTypes" role="group" aria-label="Types de cartes"></div></details>
     <div class="counts" id="counts"></div>
     <div id="cardArea"></div>
     <p class="note keys" id="keysHint">Raccourcis clavier : Espace pour voir la réponse, 1 à 4 pour noter.</p>
@@ -282,10 +294,24 @@ textarea{resize:vertical;min-height:3.2rem}
     </div>
     <div id="jobs"></div>
 
-    <h2>Mes phrases <span class="note" id="phrCount"></span></h2>
-    <label for="phrSearch" class="sr">Rechercher une phrase</label>
-    <input type="search" id="phrSearch" placeholder="Rechercher un mot, en indonésien ou en français">
-    <ul class="plist" id="phrList" style="margin-top:.8rem"></ul>
+    <div class="seg" id="phrSeg" role="group" aria-label="Phrases ou mots" style="margin-top:1.4rem">
+      <button data-pm="phr" aria-pressed="true">Phrases</button>
+      <button data-pm="mot" aria-pressed="false">Mots</button>
+    </div>
+    <div id="phrPhrases">
+      <h2 style="margin-top:.2rem">Mes phrases <span class="note" id="phrCount"></span></h2>
+      <label for="phrSearch" class="sr">Rechercher une phrase</label>
+      <input type="search" id="phrSearch" placeholder="Rechercher un mot, en indonésien ou en français">
+      <ul class="plist" id="phrList" style="margin-top:.8rem"></ul>
+    </div>
+    <div id="phrMots" hidden>
+      <h2 style="margin-top:.2rem">Mes mots <span class="note" id="wordCount"></span></h2>
+      <p class="note">Ajoute un mot depuis le dictionnaire avec « Apprendre ce mot », ou reprends ceux que tu as déjà consultés.</p>
+      <button class="btn" id="addConsulted">Ajouter des mots déjà consultés</button>
+      <label for="wordSearch" class="sr">Rechercher un mot</label>
+      <input type="search" id="wordSearch" placeholder="Rechercher un mot" style="margin-top:.8rem">
+      <ul class="plist" id="wordList" style="margin-top:.8rem"></ul>
+    </div>
   </section>
 
   <section id="view-chat" class="view" aria-label="Discuter">
@@ -378,7 +404,9 @@ textarea{resize:vertical;min-height:3.2rem}
     <h2>Révisions</h2>
     <label for="newPerDay">Nouvelles cartes par jour</label>
     <input type="number" id="newPerDay" min="0" max="60" inputmode="numeric">
-    <label class="check"><input type="checkbox" id="listening"> <span>Cartes d’écoute : entendre une phrase déjà vue et la comprendre sans la lire</span></label>
+    <label for="newWordsPerDay">Nouveaux mots par jour</label>
+    <input type="number" id="newWordsPerDay" min="0" max="60" inputmode="numeric">
+    <p class="note">Le choix des types de cartes (sens de traduction, écoute, mots) se fait en haut de l’onglet Réviser.</p>
 
     <h2>Apparence</h2>
     <label for="themeSel">Thème</label>
@@ -406,6 +434,7 @@ textarea{resize:vertical;min-height:3.2rem}
     </div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
     <p class="note" id="stats" style="margin-top:1.2rem"></p>
+    <p class="note" id="appVersion"></p>
   </section>
 </main>
 
