@@ -1,6 +1,6 @@
 // Sedikit-sedikit : met l’app en cache pour qu’elle s’ouvre même hors ligne
-const CACHE = 'sedikit-v25';
-const SHELL = ['./', './index.html', './app.js?v=25', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const CACHE = 'sedikit-v26';
+const SHELL = ['./', './index.html', './js/core.js?v=26', './js/data.js?v=26', './js/i18n.js?v=26', './js/ai.js?v=26', './js/review.js?v=26', './js/content.js?v=26', './js/chat.js?v=26', './js/app.js?v=26', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

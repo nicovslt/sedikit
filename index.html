@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sedikit-sedikit</title>
 <meta name="theme-color" content="#FFFFFF">
-<meta name="sedikit-build" content="25">
+<meta name="sedikit-build" content="26">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -367,6 +367,8 @@ a{color:var(--leaf-ink)}
 #exArea .err{color:var(--danger)}
 @media (max-width:420px){.tabs button{font-size:.8rem;gap:.25rem}.tabs button svg{width:16px;height:16px}.tabs .badge{margin-left:.15rem;min-width:1.2rem;line-height:1.2rem;font-size:.72rem}}
 
+.bootmsg{margin:1rem;padding:.9rem 1rem;border-radius:12px;background:#FDECEA;color:#8A1C12;font-weight:600}
+
 /* Oral */
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;padding:3px;background:var(--surface);margin:.3rem 0 1rem}
 .seg button{border:none;background:none;border-radius:999px;padding:.4rem 1.2rem;font-weight:700;color:var(--muted)}
@@ -646,6 +648,20 @@ a{color:var(--leaf-ink)}
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=25"></script>
+<script src="js/core.js?v=26"></script>
+<script src="js/data.js?v=26"></script>
+<script src="js/i18n.js?v=26"></script>
+<script src="js/ai.js?v=26"></script>
+<script src="js/review.js?v=26"></script>
+<script src="js/content.js?v=26"></script>
+<script src="js/chat.js?v=26"></script>
+<script src="js/app.js?v=26"></script>
+<script>
+// Si l’app n’a pas démarré au bout de 6 secondes, un fichier manque probablement
+setTimeout(function () {
+  if (window.SEDIKIT_STARTED || document.querySelector('.bootmsg')) return;
+  document.body.insertAdjacentHTML('afterbegin', '<p class="bootmsg">L’app ne démarre pas : vérifie que le dossier js a bien été envoyé sur GitHub, puis recharge la page.<br>The app isn’t starting: check that the js folder was uploaded to GitHub, then reload the page.</p>');
+}, 6000);
+</script>
 </body>
 </html>
