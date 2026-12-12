@@ -128,7 +128,13 @@ textarea{resize:vertical;min-height:3.2rem}
 /* Onglets */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1.5px solid var(--line);
   padding-bottom:env(safe-area-inset-bottom,0px)}
-.tabs div{max-width:46rem;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+.tabs .tabgrid{max-width:46rem;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+.oralbar{border-bottom:1.5px solid var(--line);background:var(--bg)}
+.oralbar[hidden]{display:none}
+.oralbar .barin{max-width:46rem;margin:0 auto;padding:.6rem 1rem;display:flex;gap:.6rem}
+.oralbar .btn{flex:1;padding:.75rem .5rem;font-weight:700}
+#muteBtn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+body.with-oralbar main{padding-bottom:11rem}
 .tabs button{border:none;background:none;padding:.85rem .2rem;font-weight:700;color:var(--muted);position:relative;font-size:.95rem}
 .tabs button[aria-current=page]{color:var(--ink)}
 .tabs button[aria-current=page]::after{content:"";position:absolute;left:25%;right:25%;top:0;height:3px;background:var(--accent);border-radius:0 0 3px 3px}
@@ -224,6 +230,32 @@ textarea{resize:vertical;min-height:3.2rem}
 .bigsenses{font-size:1.1rem;margin:.8rem 0 .4rem}
 .back .example{background:var(--surface)}
 
+/* Continuer après « Terminé » */
+.donebtns{display:flex;flex-direction:column;gap:.55rem;max-width:24rem;margin:1rem auto .4rem}
+.donebtns .btn{text-align:left;padding:.7rem .9rem}
+.donebtns .btn b{display:block}
+.donebtns .btn span{display:block;font-size:.88rem;opacity:.8;font-weight:400}
+.sessionbar:empty{display:none}
+.sessionbar{display:flex;align-items:center;justify-content:space-between;gap:.8rem;background:var(--leaf-soft);border-radius:12px;padding:.5rem .5rem .5rem .9rem;margin-bottom:.8rem}
+.sessionbar p{margin:0;font-weight:700;font-size:.95rem}
+.rate.practice{grid-template-columns:1fr}
+
+/* Mots du jour */
+.countsrow{display:flex;align-items:center;justify-content:space-between;gap:.8rem}
+.countsrow .counts{margin:.2rem 0 1rem}
+.countsrow .btn{padding:.4rem .8rem;font-size:.92rem;margin-bottom:.8rem}
+.mdtools{display:flex;justify-content:space-between;align-items:center;margin:.2rem 0 .6rem}
+.mdtable{width:100%;border-collapse:collapse;background:var(--surface);border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+.mdtable th{text-align:left;font-size:.82rem;text-transform:none;color:var(--muted);font-weight:700;padding:.55rem .7rem;border-bottom:1.5px solid var(--line);background:var(--stage)}
+.mdtable td{padding:.5rem .7rem;border-bottom:1px solid var(--line);vertical-align:top;width:50%}
+.mdtable tr:last-child td{border-bottom:none}
+.mdtable tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--stage) 55%,transparent)}
+.mdw{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap}
+.mdword{border:none;background:none;padding:0;font:inherit;font-weight:700;font-size:1.05rem;color:var(--ink);text-align:left}
+.mdtable small{display:block;color:var(--muted);font-size:.78rem}
+.mdfr{border:none;background:none;padding:0;font:inherit;color:var(--ink);text-align:left}
+.eye{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:.2rem .6rem;color:var(--muted);line-height:0}
+
 /* Oral */
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;padding:3px;background:var(--surface);margin:.3rem 0 1rem}
 .seg button{border:none;background:none;border-radius:999px;padding:.4rem 1.2rem;font-weight:700;color:var(--muted)}
@@ -275,7 +307,8 @@ textarea{resize:vertical;min-height:3.2rem}
   <section id="view-rev" class="view active" aria-label="Révisions">
     <details class="revfilter"><summary>Que réviser ? <span class="note" id="revSummary"></span></summary>
       <div class="chips" id="revTypes" role="group" aria-label="Types de cartes"></div></details>
-    <div class="counts" id="counts"></div>
+    <div class="countsrow"><div class="counts" id="counts"></div><button class="btn" id="openDay">Mots du jour</button></div>
+    <div class="sessionbar" id="sessionBar"></div>
     <div id="cardArea"></div>
     <p class="note keys" id="keysHint">Raccourcis clavier : Espace pour voir la réponse, 1 à 4 pour noter.</p>
   </section>
@@ -315,7 +348,7 @@ textarea{resize:vertical;min-height:3.2rem}
   </section>
 
   <section id="view-chat" class="view" aria-label="Discuter">
-    <div class="seg" role="group" aria-label="Mode de conversation">
+    <div class="seg" id="chatSeg" role="group" aria-label="Mode de conversation">
       <button data-mode="ecrit" aria-pressed="true">Écrit</button>
       <button data-mode="oral" aria-pressed="false">Oral</button>
     </div>
@@ -343,7 +376,6 @@ textarea{resize:vertical;min-height:3.2rem}
         <p class="miclabel" id="micLabel">Commencer</p>
         <p class="oralstatus" id="oralStatus" aria-live="polite">Touche le micro pour commencer.</p>
         <p class="err" id="oralErr"></p>
-        <button class="btn" id="muteBtn" hidden>Couper mon micro</button>
       </div>
       <p class="note">Sans écouteurs, ton micro se met en pause pendant que ton ami parle. Avec des écouteurs, coche l’option dans les réglages pour pouvoir lui couper la parole.</p>
       <div class="msgs" id="oralLog"></div>
@@ -365,6 +397,7 @@ textarea{resize:vertical;min-height:3.2rem}
     <select id="dictModel"></select>
     <button class="btn" id="speedTest" style="margin-top:.6rem">Mesurer la vitesse des modèles</button>
     <ul class="speedres" id="speedRes"></ul>
+    <p class="note" id="usageLine"></p>
     <label for="liveModel">Modèle pour la conversation orale</label>
     <select id="liveModel"></select>
     <label for="ttsModel">Modèle pour la voix</label>
@@ -404,6 +437,11 @@ textarea{resize:vertical;min-height:3.2rem}
     <h2>Révisions</h2>
     <label for="newPerDay">Nouvelles cartes par jour</label>
     <input type="number" id="newPerDay" min="0" max="60" inputmode="numeric">
+    <label for="mdMode">Tableau « Mots du jour » : traductions</label>
+    <select id="mdMode">
+      <option value="visible">Affichées à côté de chaque mot</option>
+      <option value="hidden">Cachées (je touche l’œil pour les voir)</option>
+    </select>
     <label for="newWordsPerDay">Nouveaux mots par jour</label>
     <input type="number" id="newWordsPerDay" min="0" max="60" inputmode="numeric">
     <p class="note">Le choix des types de cartes (sens de traduction, écoute, mots) se fait en haut de l’onglet Réviser.</p>
@@ -439,7 +477,13 @@ textarea{resize:vertical;min-height:3.2rem}
 </main>
 
 <nav class="tabs" aria-label="Navigation">
-  <div>
+  <div class="oralbar" id="oralBar" hidden>
+    <div class="barin">
+      <button class="btn" id="muteBtn" aria-pressed="false">Couper mon micro</button>
+      <button class="btn danger" id="endBtn">Terminer</button>
+    </div>
+  </div>
+  <div class="tabgrid">
     <button data-v="rev" aria-current="page">Réviser<span class="badge" id="badge"></span></button>
     <button data-v="chat">Discuter</button>
     <button data-v="phr">Phrases<span class="badge" id="badgePhr"></span></button>

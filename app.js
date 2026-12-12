@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-const APP_VERSION = 'Version 13, 9 décembre 2026';
+const APP_VERSION = 'Version 17, 9 décembre 2026';
 
 /* ================= Constantes ================= */
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
@@ -16,7 +16,7 @@ const STYLE = {
 };
 const AUDIO_VERSION = 2;
 const SAMPLE = 'Halo! Kamu lagi ngapain? Yuk, kita ngobrol sebentar.';
-const DEFAULTS = { revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
+const DEFAULTS = { mdMode: 'visible', revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
 const THEMES = ['Vie quotidienne', 'Au warung et au restaurant', 'Transports (ojek, Grab, train)', 'Entre amis', 'Au travail, entre collègues',
   'Voyage et hôtel', 'Famille et voisins', 'Courses et marché', 'Santé et pharmacie', 'Sentiments et réactions', 'Météo et nature', 'Thème libre'];
 
@@ -242,7 +242,7 @@ async function init() {
   if (!metas.some(m => m.k === 'audioV' && m.v === AUDIO_VERSION)) {
     await DB.clear('audio').catch(() => {}); await DB.put('meta', { k: 'audioV', v: AUDIO_VERSION });
   }
-  metas.forEach(m => { if (m.k === 'tomb') st.tomb = m.v || {}; if (m.k === 'jobs') st.jobs = m.v || []; if (m.k === 'chat') chat = m.v || null;
+  metas.forEach(m => { if (m.k === 'usage') st.usage = m.v; if (m.k === 'tomb') st.tomb = m.v || {}; if (m.k === 'jobs') st.jobs = m.v || []; if (m.k === 'chat') chat = m.v || null;
     if (m.k === 'oral' && m.v) { live.log = m.v.log || []; live.persona = m.v.persona; live.scenario = m.v.scenario; live.review = m.v.review; } });
   const fix = [...st.sentences.values()].filter(x => x.source === 'base' && !x.alternatives && SEED_ALTS[x.id]);
   fix.forEach(x => { x.alternatives = seedAlts(x.id); });
@@ -318,9 +318,10 @@ function leadType(sid) {
   const x = st.sentences.get(sid); if (!x) return null;
   return (x.kind === 'mot' ? WORD_TYPES : PHR_TYPES).find(t => typeOn(t) && st.cards.has(sid + ':' + t));
 }
-function eligibleNew() {
+function eligibleNew(unlimited) {
   const d = daily(), today = dayStart(Date.now());
-  const leftP = Math.max(0, st.settings.newPerDay - (d.newCount || 0)), leftW = Math.max(0, (st.settings.newWordsPerDay ?? 10) - (d.newWords || 0));
+  const leftP = unlimited ? 1e9 : Math.max(0, st.settings.newPerDay + (d.extraP || 0) - (d.newCount || 0));
+  const leftW = unlimited ? 1e9 : Math.max(0, (st.settings.newWordsPerDay ?? 10) + (d.extraW || 0) - (d.newWords || 0));
   if (!leftP && !leftW) return [];
   const ok = c => {
     const lead = leadType(c.sid); if (c.type === lead) return true;
@@ -337,13 +338,38 @@ function eligibleNew() {
   return out;
 }
 let cur = null, revealed = false, lastCid = null;
+// Après « Terminé » : réviser en avance, ou s’entraîner librement sans toucher au calendrier
+let sessionMode = null, practiceQ = [];
+const AHEAD_DAYS = 7;
+const aheadCards = () => dueCards(Date.now() + AHEAD_DAYS * DAY);
+const practicePool = () => [...st.cards.values()].filter(c => c.state !== 'new' && active(c));
 function pickCard() {
   const now = Date.now();
+  if (sessionMode === 'practice') {
+    practiceQ = practiceQ.filter(c => st.cards.has(c.cid) && active(c));
+    if (!practiceQ.length) { sessionMode = null; return null; }
+    return practiceQ.shift();
+  }
   let list = dueCards(now).concat(eligibleNew());
   if (!list.length) list = dueCards(now + 20 * MIN);
+  if (!list.length && sessionMode === 'ahead') { list = aheadCards(); if (!list.length) sessionMode = null; }
   if (!list.length) return null;
   return list.find(c => c.cid !== lastCid) || list[0];
 }
+function startPractice() {
+  // Les cartes les plus fragiles d’abord, avec un peu de hasard
+  practiceQ = practicePool().map(c => ({ c, k: (c.S || 1) * (0.6 + Math.random() * 0.8) })).sort((a, b) => a.k - b.k).slice(0, 20).map(x => x.c);
+  sessionMode = 'practice'; showNext();
+}
+function moreNew() {
+  const d = daily(), all = eligibleNew(true);
+  const p = all.some(c => !isWordType(c.type)), w = all.some(c => isWordType(c.type));
+  if (p) d.extraP = (d.extraP || 0) + (w ? 5 : 10);
+  if (w) d.extraW = (d.extraW || 0) + (p ? 5 : 10);
+  DB.put('meta', { k: 'daily', v: st.daily }).catch(() => {});
+  showNext();
+}
+function stopSession() { sessionMode = null; practiceQ = []; showNext(); }
 function updateBadge() {
   const due = dueCards(Date.now()).length, nw = eligibleNew().length;
   $('#badge').textContent = due + nw ? String(due + nw) : '';
@@ -367,13 +393,22 @@ function showNext() {
   const area = $('#cardArea');
   cur = pickCard(); revealed = false;
   updateBadge();
+  $('#sessionBar').innerHTML = sessionMode ? `<p>${sessionMode === 'ahead' ? 'Révision en avance' : 'Entraînement libre : ta progression n’est pas modifiée'}</p><button class="btn" data-sess="stop">Arrêter</button>` : '';
   if (!cur) {
     const next = [...st.cards.values()].filter(c => c.state !== 'new' && active(c)).sort((a, b) => a.due - b.due)[0];
     const when = next ? new Date(next.due).toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long' }) : null;
+    const nNew = eligibleNew(true).length, nAhead = aheadCards().length, nPool = practicePool().length;
     area.innerHTML = `<div class="card done"><h2 style="margin:0">Terminé pour aujourd’hui</h2>
-      <p>${when ? 'Prochaine révision : ' + esc(when) + '.' : 'Aucune carte en attente.'}</p>
-      <p class="note">Tu peux ajouter des phrases ou des mots, choisir d’autres types de cartes ci-dessus, ou augmenter le nombre de nouvelles cartes par jour dans les réglages.</p>
-      <button class="btn primary" data-go="phr">Ajouter des phrases ou des mots</button></div>`;
+      <p>${when ? 'Prochaine révision prévue : ' + esc(when) + '.' : 'Aucune carte en attente.'}</p>
+      <p class="note">Tu veux continuer ?</p>
+      <div class="donebtns">
+        ${nNew ? `<button class="btn primary" data-sess="new"><b>10 nouvelles cartes de plus</b><span>${nNew} cartes pas encore vues</span></button>` : ''}
+        ${nAhead ? `<button class="btn" data-sess="ahead"><b>Réviser en avance</b><span>${nAhead} carte${nAhead > 1 ? 's' : ''} prévue${nAhead > 1 ? 's' : ''} dans les ${AHEAD_DAYS} prochains jours</span></button>` : ''}
+        ${nPool ? `<button class="btn" data-sess="practice"><b>Entraînement libre</b><span>${Math.min(20, nPool)} carte${nPool > 1 ? 's' : ''} déjà vue${nPool > 1 ? 's' : ''}, sans effet sur ta progression</span></button>` : ''}
+        <button class="btn" data-sess="day"><b>Mots du jour</b><span>Le résumé des mots vus aujourd’hui</span></button>
+        <button class="btn" data-go="phr"><b>Ajouter des phrases ou des mots</b></button>
+      </div>
+      ${nAhead ? '<p class="note">Réviser en avance fonctionne, mais une carte revue trop tôt s’ancre un peu moins : les intervalles suivants grandiront moins vite.</p>' : ''}</div>`;
     return;
   }
   const s = st.sentences.get(cur.sid), t = cur.type;
@@ -429,9 +464,10 @@ function reveal() {
       <div class="alts" id="alts"></div>`;
   }
   card.insertAdjacentHTML('beforeend', `<div class="back">${back}</div>
-    <div class="rate">
+    ${sessionMode === 'practice' ? '<div class="rate practice"><button class="btn primary" data-next="1">Carte suivante</button></div>' : `<div class="rate">
       ${['À revoir', 'Difficile', 'Bien', 'Facile'].map((l, i) => `<button class="g${i + 1}" data-g="${i + 1}"><b>${l}</b><span>${fmtNext(opts[i], now)}</span></button>`).join('')}
-    </div>`);
+    </div>`}`);
+  const nx = card.querySelector('[data-next]'); if (nx) nx.addEventListener('click', () => { stopAudio(); lastCid = cur.cid; showNext(); });
   const sb = $('#sayBack'); if (sb) sb.addEventListener('click', e => speak(s.id, isWordType(t) ? 'mot' : 'phrase', e.currentTarget));
   const sx = $('#sayEx'); if (sx) sx.addEventListener('click', e => speak(s.exId, 'phrase', e.currentTarget));
   card.querySelectorAll('.back [data-w]').forEach(b => b.addEventListener('click', () => openWord(b.dataset.w, isWordType(t) ? { id: s.exId, mots: [] } : s)));
@@ -461,7 +497,7 @@ async function fetchAlts(s) {
   if (altPending.has(s.sid) || !st.settings.apiKey) { if (!st.settings.apiKey) s.alternatives = []; return; }
   altPending.add(s.sid);
   try {
-    const r = await aiJSON(`Pour la phrase « ${s.id} » (sens : « ${s.fr} »), donne 0 à 3 autres façons courantes de dire la même chose dans le registre cible, avec pour chacune la nuance en quelques mots, en français. N’invente pas de variante artificielle : si la phrase n’a pas d’autre formulation naturelle, renvoie une liste vide.`, ALT_SCHEMA, true);
+    const r = await aiJSON(`Pour la phrase « ${s.id} » (sens : « ${s.fr} »), donne 0 à 3 autres façons courantes de dire la même chose dans le registre cible, avec pour chacune la nuance en quelques mots, en français. N’invente pas de variante artificielle : si la phrase n’a pas d’autre formulation naturelle, renvoie une liste vide.`, ALT_SCHEMA, true, undefined, { bg: true });
     s.alternatives = (r.alternatives || []).filter(a => a.id && sameText(a.id) !== sameText(s.id)).slice(0, 3);
     s.upd = Date.now(); DB.put('sentences', s).catch(() => {}); scheduleSync();
   } catch (e) { /* on réessaiera à la prochaine révision */ }
@@ -501,6 +537,7 @@ Réponse de l’apprenant : « ${typed} ».
 }
 async function rate(g) {
   if (!cur || !revealed) return;
+  if (sessionMode === 'practice') { stopAudio(); lastCid = cur.cid; showNext(); return; }
   const now = Date.now(), n = scheduleAll(cur, now)[g - 1];
   delete n._ivl;
   if (cur.state === 'new') { const d = daily(); if (isWordType(cur.type)) d.newWords = (d.newWords || 0) + 1; else d.newCount = (d.newCount || 0) + 1; DB.put('meta', { k: 'daily', v: st.daily }).catch(() => {}); }
@@ -520,7 +557,11 @@ function httpErr(status, j) {
   else if (status >= 500) e = new Error('Gemini est surchargé ou indisponible (' + status + (m ? ' : ' + m : '') + '). Réessaie dans un instant.');
   else e = new Error('Erreur ' + status + (m ? ' : ' + m : ''));
   e.status = status;
-  if (status === 429) e.daily = /per_?day|perday/i.test(JSON.stringify(j || {}));
+  if (status === 429) {
+    const raw = JSON.stringify(j || {});
+    e.daily = /per_?day|perday/i.test(raw);
+    const rd = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(raw); if (rd) e.retryMs = Math.ceil(+rd[1] * 1000);
+  }
   return e;
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -535,6 +576,7 @@ function errMsg(e) {
 async function gemini(model, body, timeoutMs = 25000) {
   const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
+    countUse(model);
     const r = await fetch(API + model + ':generateContent', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': st.settings.apiKey }, body: JSON.stringify(body), signal: ctrl.signal
     });
@@ -565,30 +607,62 @@ async function aiCall(model, prompt, schema, system) {
   }
 }
 // Essaie le modèle choisi, puis bascule sur un autre si Google est surchargé
-async function aiJSON(prompt, schema, fast, system) {
+// Suivi local de la consommation (le quota gratuit repart à zéro à 9 h, heure belge)
+function usage() {
+  if (!st.usage || st.usage.day !== quotaDay()) st.usage = { day: quotaDay(), n: {}, bg: 0 };
+  return st.usage;
+}
+function countUse(model, bg) {
+  const u = usage(); u.n[model] = (u.n[model] || 0) + 1; if (bg) u.bg++;
+  DB.put('meta', { k: 'usage', v: u }).catch(() => {}); renderUsage();
+}
+function renderUsage() {
+  const el = $('#usageLine'); if (!el) return;
+  const u = usage(), parts = Object.entries(u.n).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${short(m)} : ${n}`);
+  const blocked = Object.keys(st.settings.quotaHit || {}).filter(k => !quotaOk(k)).map(k => short(k.replace(/^txt:/, '')));
+  el.textContent = (parts.length ? `Demandes à Gemini depuis 9 h : ${parts.join(', ')}, dont ${u.bg} préparées à l’avance.` : 'Aucune demande à Gemini depuis 9 h.')
+    + (blocked.length ? ` Quota épuisé pour l’instant : ${blocked.join(', ')}.` : '');
+}
+const BG_CAP = 30; // préparations à l’avance par jour, pour garder le quota pour ce que tu demandes toi-même
+// opts.bg : tâche de fond (traductions préparées à l’avance, alternatives) : un seul modèle, aucune attente, plafond quotidien
+async function aiJSON(prompt, schema, fast, system, opts = {}) {
   if (!st.settings.apiKey) throw new Error('NOKEY');
   if (!st.settings.textModel) await detectModels(true);
   const first = (fast && st.settings.dictModel) || st.settings.textModel;
   const others = ((st.settings.modelList && st.settings.modelList.text) || []).filter(m => m !== first && !/pro/.test(m));
-  const tryList = [first].concat(others).slice(0, 3);
-  let lastErr;
+  const tryList = opts.bg ? [first] : [first].concat(others);
+  if (opts.bg && usage().bg >= BG_CAP) throw Object.assign(new Error('Plafond des préparations atteint.'), { status: 429, daily: true });
+  let lastErr = null, allDaily = true;
   for (const m of tryList) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    if (!quotaOk('txt:' + m)) { lastErr = lastErr || Object.assign(new Error('quota'), { status: 429, daily: st.settings.quotaHit['txt:' + m] === quotaDay() }); allDaily = allDaily && lastErr.daily; continue; }
+    for (let attempt = 0; attempt < 3; attempt++) {
       try {
+        if (opts.bg) usage().bg++;
         const j = await aiCall(m, prompt, schema, system);
         const txt = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('');
         let out;
         try { out = JSON.parse(txt.replace(/```json|```/g, '').trim()); }
         catch (e) { const err = new Error('La réponse de Gemini était incomplète. Réessaie.'); err.status = 502; throw err; }
-        if (m !== first) toast(`${short(first)} ne répondait pas : réponse fournie par ${short(m)}.`);
+        if (m !== first && !opts.bg) toast(`Quota de ${short(first)} épuisé : réponse fournie par ${short(m)}.`);
         return out;
       } catch (e) {
         lastErr = e;
-        if (e.status >= 500 && attempt === 0) { await sleep(1200); continue; }
-        break;
+        if (e.status === 429 && !e.daily && !opts.bg && attempt < 2 && (e.retryMs || 0) <= 30000) {
+          const wait = Math.max(3000, e.retryMs || 12000);
+          toast(`Gemini est très sollicité : nouvel essai dans ${Math.round(wait / 1000)} s…`);
+          await sleep(wait); continue;
+        }
+        if (e.status === 429) { markQuota('txt:' + m, e); allDaily = allDaily && !!e.daily; renderUsage(); break; }
+        if (e.status >= 500 && attempt === 0 && !opts.bg) { await sleep(1200); continue; }
+        allDaily = false; break;
       }
     }
     if (!(lastErr.status >= 500 || lastErr.status === 429 || lastErr.name === 'AbortError')) throw lastErr;
+  }
+  if (lastErr && lastErr.status === 429) {
+    throw Object.assign(new Error(allDaily
+      ? 'Quota gratuit du jour atteint pour tous tes modèles Gemini. Tout refonctionnera demain à 9 h. Ce que tu as fait est conservé : tu pourras relancer la demande.'
+      : 'Gemini est très sollicité en ce moment. Réessaie dans une minute.'), { status: 429, daily: allDaily });
   }
   throw lastErr;
 }
@@ -719,6 +793,7 @@ async function ttsStream(text, voice, style, model, onPcm) {
   for (let i = st.settings.ttsVariant[model] || 0; i < bodies.length; i++) {
     const ctrl = new AbortController(); let timer = setTimeout(() => ctrl.abort(), 8000);
     try {
+      countUse(model);
       const r = await fetch(API + model + ':streamGenerateContent?alt=sse', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': st.settings.apiKey }, body: JSON.stringify(bodies[i]), signal: ctrl.signal
       });
@@ -950,7 +1025,7 @@ Pour chacun de ces mots, tels qu’ils apparaissent dans la phrase : ${forms.map
 - traductions : 1 à 3 sens en français, en commençant par le sens qu’il a dans cette phrase.
 - explication : 1 phrase courte en français (affixe, forme parlée et forme standard, nuance).
 - exemple_id : une autre phrase simple et naturelle dans le registre cible.
-- exemple_fr : sa traduction.`, BATCH_SCHEMA, true).then(r => {
+- exemple_fr : sa traduction.`, BATCH_SCHEMA, true, undefined, { bg: true }).then(r => {
     (r.entrees || []).forEach(x => {
       const { forme, ...e } = x, k = norm(forme || x.mot); if (!k) return;
       const rec = { key: k, ...e, at: 0, upd: Date.now() };
@@ -1113,6 +1188,60 @@ async function runTutor(th) {
     (r.exemples || []).slice(0, 3).forEach(e => prefetch(e.id));
   } catch (e) { th.error = errMsg(e); }
   th.waiting = false; renderTutor(th);
+}
+
+/* ================= Mots du jour ================= */
+const EYE = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>';
+const md = { period: 'today', shown: new Set(), all: null };
+// Mots consultés dans le dictionnaire, mots révisés et mots-clés des phrases révisées pendant la période
+function wordsOfPeriod(from, to) {
+  const map = new Map();
+  const add = (w, fr, src, t) => {
+    const k = norm(w); if (!k || !fr) return;
+    const e = map.get(k);
+    if (e) { e.src.add(src); if (!e.fr) e.fr = fr; } else map.set(k, { k, w, fr, src: new Set([src]), t });
+  };
+  st.dict.forEach(e => { if (e.at >= from && e.at < to && e.mot) add(e.mot, (e.traductions || []).slice(0, 2).join(', '), 'consulté', e.at); });
+  st.cards.forEach(c => {
+    if (!c.last || c.last < from || c.last >= to) return;
+    const x = st.sentences.get(c.sid); if (!x) return;
+    if (x.kind === 'mot') add(x.id, (x.trads && x.trads.length ? x.trads : [x.fr]).slice(0, 2).join(', '), 'révisé', c.last);
+    else (x.mots || []).forEach(m => add(m.w, m.fr, 'dans une phrase', c.last));
+  });
+  return [...map.values()].sort((a, b) => a.w.localeCompare(b.w, 'id'));
+}
+function periodRange(p) {
+  const start = dayStart(Date.now());
+  if (p === 'yest') return [start - DAY, start];
+  if (p === 'week') return [start - 6 * DAY, Infinity];
+  return [start, Infinity];
+}
+function openDayWords() {
+  md.period = 'today'; md.all = st.settings.mdMode !== 'hidden'; md.shown = new Set();
+  showSheet('Mots du jour', renderDayWords);
+}
+function renderDayWords(body) {
+  const list = wordsOfPeriod(...periodRange(md.period));
+  const vis = r => md.all ? !md.shown.has(r.k) : md.shown.has(r.k); // en mode visible, « shown » sert à masquer une ligne
+  body.innerHTML = `<div class="seg" id="mdPeriod" role="group" aria-label="Période">
+      ${[['today', 'Aujourd’hui'], ['yest', 'Hier'], ['week', '7 jours']].map(([k, l]) => `<button data-p="${k}" aria-pressed="${md.period === k}">${l}</button>`).join('')}</div>
+    <div class="mdtools"><span class="note">${list.length} mot${list.length > 1 ? 's' : ''}</span>
+      ${list.length ? `<button class="btn" id="mdAll">${md.all ? 'Tout masquer' : 'Tout afficher'}</button>` : ''}</div>
+    ${list.length ? `<table class="mdtable"><thead><tr><th scope="col">Indonésien</th><th scope="col">Français</th></tr></thead><tbody>
+      ${list.map(r => `<tr><td><span class="mdw"><button class="mdword" data-w="${esc(r.w)}" lang="id">${esc(r.w)}</button>
+          <button class="say mini" data-mplay="${esc(r.w)}" aria-label="Écouter ${esc(r.w)}">▶</button></span>
+          <small>${esc([...r.src].join(', '))}</small></td>
+        <td>${vis(r) ? `<button class="mdfr" data-k="${esc(r.k)}" title="Masquer">${esc(r.fr)}</button>`
+          : `<button class="eye" data-k="${esc(r.k)}" aria-label="Afficher la traduction de ${esc(r.w)}">${EYE}</button>`}</td></tr>`).join('')}
+      </tbody></table>`
+    : `<p class="note">Aucun mot pour cette période. Les mots apparaissent ici quand tu les consultes dans le dictionnaire, quand tu révises tes mots, ou quand tu révises une phrase qui a des mots-clés.</p>`}`;
+  body.querySelectorAll('#mdPeriod button').forEach(b => b.addEventListener('click', () => { md.period = b.dataset.p; md.shown = new Set(); renderDayWords(body); }));
+  const all = body.querySelector('#mdAll'); if (all) all.addEventListener('click', () => { md.all = !md.all; md.shown = new Set(); renderDayWords(body); });
+  body.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => {
+    md.shown.has(b.dataset.k) ? md.shown.delete(b.dataset.k) : md.shown.add(b.dataset.k); renderDayWords(body);
+  }));
+  body.querySelectorAll('[data-mplay]').forEach(b => b.addEventListener('click', ev => speak(b.dataset.mplay, 'mot', ev.currentTarget)));
+  body.querySelectorAll('.mdword').forEach(b => b.addEventListener('click', () => openWord(b.dataset.w)));
 }
 
 /* ================= Mes phrases ================= */
@@ -1445,9 +1574,16 @@ const saveOral = () => DB.put('meta', { k: 'oral', v: { scenario: live.scenario,
 
 function setChatMode(mode) {
   st.settings.chatMode = mode; saveSettings();
-  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  document.querySelectorAll('#chatSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
   $('#chatEcrit').hidden = mode !== 'ecrit'; $('#chatOral').hidden = mode !== 'oral';
   if (mode === 'ecrit') renderChat(); else renderOral();
+  updateOralBar();
+}
+// Barre fixe en bas de l’écran pendant une conversation orale
+function updateOralBar() {
+  const show = live.state !== 'idle' && $('#view-chat').classList.contains('active') && st.settings.chatMode === 'oral';
+  $('#oralBar').hidden = !show;
+  document.body.classList.toggle('with-oralbar', show);
 }
 function liveSystem() {
   const p = live.persona, slow = (+st.settings.speed || 1) < 1;
@@ -1660,8 +1796,10 @@ function renderOralStatus() {
   mic.dataset.state = live.state;
   mic.setAttribute('aria-label', live.state === 'idle' ? 'Commencer la conversation orale' : 'Terminer la conversation');
   $('#micLabel').textContent = live.state === 'idle' ? 'Commencer' : 'Terminer';
-  $('#muteBtn').hidden = !(live.state === 'listening' || live.state === 'speaking');
+  $('#muteBtn').disabled = !(live.state === 'listening' || live.state === 'speaking');
   $('#muteBtn').textContent = live.muted ? 'Réactiver mon micro' : 'Couper mon micro';
+  $('#muteBtn').setAttribute('aria-pressed', String(live.muted));
+  updateOralBar();
   $('#oralErr').textContent = live.err || '';
 }
 function renderOralLog() {
@@ -1899,6 +2037,7 @@ function renderSettings() {
   $('#speed').value = String(st.settings.speed);
   $('#newPerDay').value = st.settings.newPerDay;
   $('#newWordsPerDay').value = st.settings.newWordsPerDay ?? 10;
+  $('#mdMode').value = st.settings.mdMode || 'visible';
   $('#autoplay').checked = !!st.settings.autoplay;
   $('#autoBack').checked = !!st.settings.autoBack;
   $('#headphones').checked = !!st.settings.headphones;
@@ -1957,6 +2096,7 @@ function renderStats() {
   const words = new Set([...st.dict.values()].map(e => norm(e.mot))).size;
   $('#stats').textContent = `Phrases : ${nPhr}. Déjà vues : ${learned}. Bien ancrées (révision espacée de 3 semaines ou plus) : ${solid}. Mots à apprendre : ${nMot}. Mots dans ton dictionnaire : ${words}.`;
   $('#appVersion').textContent = APP_VERSION;
+  renderUsage();
 }
 async function doExport() {
   const data = { app: 'sedikit-sedikit', version: 1, exported: new Date().toISOString(),
@@ -1988,8 +2128,9 @@ async function doImport(file) {
 /* ================= Liaisons ================= */
 function go(v) {
   document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + v));
-  document.querySelectorAll('.tabs button').forEach(b => b.toggleAttribute('aria-current', b.dataset.v === v));
-  document.querySelectorAll('.tabs button[aria-current]').forEach(b => b.setAttribute('aria-current', 'page'));
+  document.querySelectorAll('.tabgrid button').forEach(b => b.toggleAttribute('aria-current', b.dataset.v === v));
+  document.querySelectorAll('.tabgrid button[aria-current]').forEach(b => b.setAttribute('aria-current', 'page'));
+  updateOralBar();
   if (v === 'set') renderStats();
   if (v === 'phr') renderPhrases();
   if (v === 'rev' && !revealed) showNext();
@@ -1997,8 +2138,16 @@ function go(v) {
   window.scrollTo(0, 0);
 }
 function bindUI() {
-  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
-  $('#cardArea').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go); });
+  document.querySelectorAll('.tabgrid button').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
+  $('#cardArea').addEventListener('click', e => {
+    const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
+    const ss = e.target.closest('[data-sess]'); if (!ss) return;
+    if (ss.dataset.sess === 'new') moreNew();
+    if (ss.dataset.sess === 'ahead') { sessionMode = 'ahead'; showNext(); }
+    if (ss.dataset.sess === 'practice') startPractice();
+    if (ss.dataset.sess === 'day') openDayWords();
+  });
+  $('#sessionBar').addEventListener('click', e => { if (e.target.closest('[data-sess="stop"]')) stopSession(); });
   $('#openDict').addEventListener('click', openDict);
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#sheetBack').addEventListener('click', sheetGoBack);
@@ -2066,6 +2215,8 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
   $('#voiceList').addEventListener('click', e => { const t = e.target.closest('[data-test]'); if (t) speak(SAMPLE, 'phrase', t, t.dataset.test); });
   $('#speed').addEventListener('change', e => { st.settings.speed = +e.target.value; saveSettings(); });
   $('#newPerDay').addEventListener('change', e => { st.settings.newPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newPerDay; saveSettings(); updateBadge(); });
+  $('#mdMode').addEventListener('change', e => { st.settings.mdMode = e.target.value; saveSettings(); });
+  $('#openDay').addEventListener('click', openDayWords);
   $('#newWordsPerDay').addEventListener('change', e => { st.settings.newWordsPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newWordsPerDay; saveSettings(); updateBadge(); });
   $('#revTypes').addEventListener('click', e => {
     const b = e.target.closest('[data-t]'); if (!b) return;
@@ -2091,9 +2242,10 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
   $('#syncOff').addEventListener('click', () => { st.settings.ghToken = ''; st.settings.gistId = ''; $('#ghToken').value = ''; saveSettings(); syncErr = ''; renderSyncStatus(); });
   $('#headphones').addEventListener('change', e => { st.settings.headphones = e.target.checked; saveSettings(); });
   $('#liveModel').addEventListener('change', e => { st.settings.liveModel = e.target.value; saveSettings(); });
-  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setChatMode(b.dataset.mode)));
+  document.querySelectorAll('#chatSeg button').forEach(b => b.addEventListener('click', () => setChatMode(b.dataset.mode)));
   $('#micBtn').addEventListener('click', () => { if (live.state === 'idle') liveStart(); else liveStop(); });
   $('#muteBtn').addEventListener('click', () => { live.muted = !live.muted; renderOralStatus(); });
+  $('#endBtn').addEventListener('click', liveStop);
   $('#oralLog').addEventListener('click', oralClick);
   $('#oralReview').addEventListener('click', oralClick);
   $('#themeSel').addEventListener('change', e => { st.settings.theme = e.target.value; document.documentElement.dataset.theme = e.target.value; saveSettings(); });
