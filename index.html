@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sedikit-sedikit</title>
 <meta name="theme-color" content="#FFFFFF">
-<meta name="sedikit-build" content="22">
+<meta name="sedikit-build" content="23">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -294,6 +294,15 @@ textarea{resize:vertical;min-height:3.2rem}
 .mdfr{border:none;background:none;padding:0;font:inherit;color:var(--ink);text-align:left}
 .eye{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:.2rem .6rem;color:var(--muted);line-height:0}
 
+/* Bienvenue et niveau */
+.steps{padding-left:1.2rem;margin:.4rem 0 .8rem}
+.steps li{margin:.3rem 0}
+.lab{font-size:.85rem;font-weight:700;color:var(--muted);margin:.8rem 0 .3rem}
+a{color:var(--leaf-ink)}
+.lvlmore{margin:.6rem 0}
+.lvlmore summary{cursor:pointer;font-weight:700;color:var(--muted);padding:.2rem 0}
+.note.good{color:var(--good);font-weight:700}
+
 /* Oral */
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;padding:3px;background:var(--surface);margin:.3rem 0 1rem}
 .seg button{border:none;background:none;border-radius:999px;padding:.4rem 1.2rem;font-weight:700;color:var(--muted)}
@@ -450,7 +459,11 @@ textarea{resize:vertical;min-height:3.2rem}
     </div>
     <div id="setUse">
     <p class="note" id="techHint" hidden>Pour commencer, indique ta clé API Gemini dans la partie « Technique ».</p>
-    <h2 style="margin-top:.6rem">Voix</h2>
+    <h2 style="margin-top:.6rem">Langue</h2>
+    <div class="seg" id="langSeg" data-noi18n role="group" aria-label="Langue de l’interface"><button data-lang="fr" aria-pressed="false">Français</button><button data-lang="en" aria-pressed="false">English</button></div>
+    <h2>Niveau</h2>
+    <div id="lvlBox"></div>
+    <h2>Voix</h2>
     <ul class="voices" id="voiceList"></ul>
     <label for="speed">Vitesse</label>
     <select id="speed">
@@ -473,21 +486,21 @@ textarea{resize:vertical;min-height:3.2rem}
     <input type="range" id="browserRate" min="0.5" max="1.3" step="0.05" style="width:100%;accent-color:var(--accent)">
 
     <h2>Révisions</h2>
-    <label for="newPerDay">Nouvelles cartes par jour</label>
+    <label for="newPerDay">Phrases à découvrir par jour (maximum)</label>
     <input type="number" id="newPerDay" min="0" max="60" inputmode="numeric">
-    <label for="newWordsPerDay">Nouveaux mots par jour</label>
+    <label for="newWordsPerDay">Mots à découvrir par jour (maximum)</label>
     <input type="number" id="newWordsPerDay" min="0" max="60" inputmode="numeric">
     <label for="mdMode">Tableau « Mots du jour » : traductions</label>
     <select id="mdMode">
       <option value="visible">Affichées à côté de chaque mot</option>
       <option value="hidden">Cachées (je touche l’œil pour les voir)</option>
     </select>
-    <p class="note">Le choix des types de cartes (sens de traduction, écoute, mots) se fait en haut de l’onglet Réviser.</p>
+    <p class="note">Les phrases et les mots que tu ajoutes attendent dans une file. Chaque jour, au maximum ce nombre entre dans tes révisions : rien n’est créé automatiquement. Le choix des types de cartes (sens de traduction, écoute, mots) se fait en haut de l’onglet Réviser.</p>
 
     <h2>Apparence</h2>
     <p class="note" style="margin:.2rem 0 .5rem">Couleur dominante (l’accent curcuma reste le même)</p>
     <div class="palettes" id="palettes" role="radiogroup" aria-label="Couleur dominante"></div>
-    <label for="themeSel">Thème</label>
+    <label for="themeSel">Thème clair ou sombre</label>
     <select id="themeSel">
       <option value="light">Clair</option>
       <option value="auto">Suivre l’appareil (sombre le soir si ton appareil l’est)</option>
@@ -509,6 +522,7 @@ textarea{resize:vertical;min-height:3.2rem}
       <button class="btn primary" id="checkKey">Vérifier</button>
     </div>
     <p class="note" id="keyStatus">La clé reste sur cet appareil et n’est envoyée qu’à Google.</p>
+    <p class="note"><a href="#" id="keyGuide">Comment obtenir une clé gratuite ?</a></p>
     <label for="textModel">Modèle pour le texte</label>
     <select id="textModel"></select>
     <label for="dictModel">Modèle rapide (dictionnaire, vérifications, prof)</label>
@@ -563,6 +577,6 @@ textarea{resize:vertical;min-height:3.2rem}
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

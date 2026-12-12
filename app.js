@@ -1,7 +1,11 @@
 'use strict';
 (() => {
-const APP_VERSION = 'Version 22, 9 décembre 2026';
-const APP_BUILD = '22';
+const APP_VERSION = 'Version 23, 9 décembre 2026';
+const APP_BUILD = '23';
+let LANG = 'fr';
+const LOCALE = () => (LANG === 'en' ? 'en-GB' : 'fr-BE');
+const dk = k => (LANG === 'en' ? 'en:' : '') + k; // les fiches du dictionnaire sont gardées par langue
+const dictOfLang = e => (LANG === 'en') === String(e.key || '').startsWith('en:');
 
 /* ================= Constantes ================= */
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
@@ -17,20 +21,61 @@ const STYLE = {
 };
 const AUDIO_VERSION = 2;
 const SAMPLE = 'Halo! Kamu lagi ngapain? Yuk, kita ngobrol sebentar.';
-const DEFAULTS = { palette: 'bleu', mdFilter: 'all', mdMode: 'visible', revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
+const DEFAULTS = { lang: '', welcomed: false, lvl: null, palette: 'bleu', mdFilter: 'all', mdMode: 'visible', revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
 const THEMES = ['Vie quotidienne', 'Au warung et au restaurant', 'Transports (ojek, Grab, train)', 'Entre amis', 'Au travail, entre collègues',
   'Voyage et hôtel', 'Famille et voisins', 'Courses et marché', 'Santé et pharmacie', 'Sentiments et réactions', 'Météo et nature', 'Thème libre'];
 
-const REGISTER = `Registre cible : l’indonésien parlé courant, entre amis et connaissances, ni formel ni argotique.
-Règles strictes :
+// ----- Niveau et registre, réglables -----
+const LEVEL_PRESETS = {
+  A2: { length: 'short', vocab: 'tres', grammar: 'simple', strict: 'indulgent', reply: 'short' },
+  B1: { length: 'medium', vocab: 'courant', grammar: 'inter', strict: 'normal', reply: 'normal' },
+  B2: { length: 'long', vocab: 'riche', grammar: 'avance', strict: 'strict', reply: 'free' }
+};
+const LVL_DEFAULT = { level: 'B1', register: 'courant', ...LEVEL_PRESETS.B1 };
+const lvl = () => ({ ...LVL_DEFAULT, ...(st.settings.lvl || {}) });
+const LEVEL_TXT = { A2: 'faux débutant (A1-A2)', B1: 'intermédiaire (A2-B1)', B2: 'avancé (B1-B2)' };
+const LENGTH_TXT = { short: '3 à 8 mots', medium: '4 à 12 mots', long: '8 à 18 mots' };
+const VOCAB_TXT = { tres: 'Vocabulaire très courant uniquement : les mots du quotidien.', courant: 'Vocabulaire courant du quotidien.',
+  riche: 'Vocabulaire riche : tu peux utiliser des mots moins fréquents, des expressions imagées et des proverbes simples.' };
+const GRAMMAR_TXT = { simple: 'Structures simples : surtout des phrases actives, peu d’affixes (évite -kan / -i, ke-…-an, pe-…-an).',
+  inter: 'Varie les structures : questions, négation (nggak, belum, jangan), aspect (udah, lagi, baru, mau), passif en di-, verbes en me-/ber-, suffixes -nya, -in ou -kan quand c’est naturel.',
+  avance: 'Structures variées et plus complexes : -kan / -i, ke-…-an, pe-…-an, passifs, phrases subordonnées (karena, kalau, walaupun, supaya, sambil).' };
+const STRICT_TXT = { indulgent: 'Sois indulgent : accepte une réponse compréhensible même un peu maladroite, et ne relève que les vraies fautes.',
+  normal: 'Sois juste : relève les fautes et les tournures nettement peu naturelles.',
+  strict: 'Sois exigeant : relève aussi les petites maladresses et les tournures un peu moins naturelles.' };
+const REPLY_TXT = { short: '1 ou 2 phrases courtes', normal: '1 à 3 phrases courtes', free: '2 à 4 phrases, comme dans une vraie discussion' };
+function register() {
+  const L = lvl();
+  const reg = {
+    soigne: `Registre cible : un indonésien soigné mais vivant, poli, sans être administratif.
+- Pronoms : saya / Anda avec les inconnus, aku / kamu entre proches. Jamais gue, lo, kau.
+- Formes plutôt standard : tidak, sudah, saja, bagaimana ; quelques particules douces (ya) restent possibles.
+- Pas d’argot.`,
+    courant: `Registre cible : l’indonésien parlé courant, entre amis et connaissances, ni formel ni argotique.
 - Pronoms : aku / kamu (et kita, dia, mereka). Jamais gue, gw, lo, lu, anda, kau, engkau, saya (sauf si le contexte l’exige vraiment).
 - Formes parlées courantes autorisées et bienvenues : nggak, udah, aja, gimana, kenapa, emang, banget, makasih, ngerti, nonton, ketemu, pengen, bilang, sama (= avec), et les particules ya, sih, kok, dong, kan, deh, nih, lho.
-- Pas d’argot jakartanais ni de bahasa gaul (pas de gue/lo, bokap, nyokap, mager, baper, kepo, anjay, dll.), pas de langue administrative.
-- Phrases courtes (4 à 12 mots), naturelles, telles qu’un Indonésien les dirait vraiment.
+- Pas d’argot jakartanais ni de bahasa gaul (pas de gue/lo, bokap, nyokap, mager, baper, kepo, anjay, dll.), pas de langue administrative.`,
+    familier: `Registre cible : l’indonésien familier et détendu des jeunes adultes, entre amis.
+- Pronoms : aku / kamu. Jamais gue / lo, ni Anda.
+- Formes parlées et particules très fréquentes : nggak, udah, aja, gimana, emang, banget, sih, kok, dong, deh, nih, tuh, kan, lho, yuk.
+- Quelques expressions populaires très répandues sont bienvenues (santai, mager, baper, kepo, gabut), sans tomber dans l’argot difficile.`
+  }[L.register] || '';
+  return `Niveau de l’apprenant : ${LEVEL_TXT[L.level] || LEVEL_TXT.B1}.
+${reg}
+Règles strictes :
+- Phrases de ${LENGTH_TXT[L.length]}, naturelles, telles qu’un Indonésien les dirait vraiment.
+- ${VOCAB_TXT[L.vocab]}
 - Explications en français, brèves et concrètes, avec tutoiement.`;
-const SYSTEM = `Tu es un professeur d’indonésien natif, chaleureux, qui aide un francophone de niveau intermédiaire (A2-B1).
-${REGISTER}
-Réponds uniquement avec le JSON demandé.`;
+}
+const systemText = () => `Tu es un professeur d’indonésien natif, chaleureux, qui aide un francophone de niveau ${LEVEL_TXT[lvl().level]}.
+${register()}
+Réponds uniquement avec le JSON demandé.${langOverride()}`;
+// En anglais, tout ce qui s’adresse à l’apprenant doit être rédigé en anglais
+function langOverride() {
+  return LANG === 'en' ? `
+
+IMPORTANT – LANGUE DE L’APPRENANT : l’apprenant est anglophone. Tout ce qui lui est destiné (traductions, explications, notes, contextes, nuances, commentaires, natures grammaticales, situations, questions du prof) doit être rédigé en ANGLAIS, jamais en français, même si les consignes ci-dessus disent « en français », « traduction française » ou « francophone ». Les champs nommés « fr », « *_fr » ou « traductions » contiennent alors de l’anglais. S’il écrit ou parle en anglais, traite-le comme le cas « francais » (il a utilisé sa propre langue).` : '';
+}
 const PERSONA = { Zephyr: { name: 'Sari', g: 'f' }, Leda: { name: 'Putri', g: 'f' }, Charon: { name: 'Budi', g: 'm' }, Achird: { name: 'Dimas', g: 'm' } };
 const SCENARIOS = ['Conversation libre', 'Au warung, je commande', 'Retrouvailles avec un ami', 'En ojek ou en Grab', 'Préparer un week-end ensemble',
   'Au bureau, pause café', 'Au marché, je négocie', 'Chez les voisins', 'Je cherche mon chemin', 'Raconter sa journée', 'Parler de la Belgique'];
@@ -116,8 +161,543 @@ const SEED_ALTS = {
   'Udah lama nggak ketemu, apa kabar?': [['Lama nggak ketemu! Gimana kabarnya?', 'Très courant, plus enjoué'], ['Apa kabar? Udah lama banget ya nggak ketemu.', 'Avec « banget » et « ya » : plus chaleureux']]
 };
 const seedAlts = id => (SEED_ALTS[id] || []).map(([a, n]) => ({ id: a, nuance: n }));
+// Version anglaise des 20 phrases de départ : [traduction, contexte, note, sens des mots-clés, nuances des alternatives]
+const SEED_EN = {
+  'Kamu udah makan belum?': ['Have you eaten yet?', 'Friendly greeting, very common', '“udah” is the spoken form of “sudah”. “…belum?” at the end means “or not yet?”.', ['already', 'not yet'], ['Shorter, very common between close friends', 'Standard form, a bit more polished']],
+  'Aku nggak bisa datang besok, ada urusan kantor.': ['I can’t come tomorrow, I’ve got something to sort out at the office.', 'You apologise, a little sorry', '“ada urusan” (I have something to deal with) is the most common vague excuse.', ['not', 'something to sort out', 'office'], ['“dateng” and “kerjaan”: more colloquial', '“ikut” = to come along, to join']],
+  'Tolong dibungkus ya, aku makan di rumah aja.': ['Wrap it up please, I’ll just eat at home.', 'At the warung, ordering to take away', '“dibungkus” is the passive of “bungkus” (to wrap): you ask for it to be wrapped. “aja” = just.', ['please (request)', 'wrapped, to take away', 'just, simply'], ['Very short, typical at a warung', 'Direct, speaking to the seller']],
+  'Berapa lama dari sini ke bandara?': ['How long does it take from here to the airport?', 'You ask the driver', '“berapa lama” = how long; “berapa jauh” = how far.', ['long (time)', 'airport'], ['Reversed word order, just as natural', '“kira-kira” = roughly']],
+  'Kalau hujan, kita naik taksi aja ya.': ['If it rains, we’ll just take a taxi, OK?', 'You’re planning an outing', '“naik” = to get on, to take (transport). “ya” at the end asks for agreement.', ['if', 'rain, to rain', 'to take (transport)'], ['Without “kita”, more elliptical', '“pesan” = to order, through an app']],
+  'Aku lagi capek banget, kita ketemu besok aja, ya?': ['I’m really tired, shall we meet tomorrow instead?', 'Tired, but kind', '“lagi” + adjective or verb = right now. “banget” goes after the adjective.', ['right now', 'tired', 'to meet up'], ['With “nih” and “ketemunya”: very colloquial', 'As a suggestion']],
+  'Kamu tinggal di mana sekarang?': ['Where do you live now?', 'You run into an acquaintance', 'The question word often stays at the end of the sentence, as in casual speech.', ['to live (somewhere)', 'now'], ['Reversed word order, just as common', 'Literally: where is your house now?']],
+  'Harganya bisa kurang sedikit nggak?': ['Can you lower the price a little?', 'At the market, haggling with a smile', '“harganya” = its price (-nya = the, its). “bisa … nggak?” = is it possible to…?', ['price', 'less, to lower', 'a little'], ['Very short, typical at the market', '“boleh”: more polite']],
+  'Aduh, dompetku ketinggalan di hotel!': ['Oh no, I left my wallet at the hotel!', 'Panicking', '“-ku” = my. “ketinggalan” (ke-…-an) describes something that happens unintentionally: left behind.', ['ouch, oh no', 'wallet', 'forgotten, left behind'], ['“dompet aku” instead of “dompetku”: very common in speech', '“waduh”: a variant of “aduh”']],
+  'Makasih banyak ya, kamu baik banget.': ['Thanks a lot, you’re really kind.', 'Grateful, warm', '“makasih” is the spoken form of “terima kasih”.', ['thank you', 'kind, good'], ['Reversed word order, more expressive', 'More polished']],
+  'Boleh minta nomor WA kamu?': ['Can I have your WhatsApp number?', 'You’ve just met someone', '“boleh minta” = may I have. “WA” is pronounced “weh-ah”.', ['may (permission)', 'to ask for'], ['With “-nya”: more indirect and polite', '“dong”: friendly, relaxed request']],
+  'Aku baru sampai, kamu udah di dalam?': ['I’ve just arrived, are you already inside?', 'Meeting in front of a café', '“baru” + verb = to have just (done).', ['to have just', 'to arrive', 'inside'], ['You announce your arrival', '“nyampe” = spoken “sampai”; “masuk” = to go in']],
+  'Jangan lupa bawa payung, katanya mau hujan.': ['Don’t forget your umbrella, apparently it’s going to rain.', 'Friendly advice', '“jangan” = don’t (prohibition). “katanya” = apparently. “mau” = going to (near future).', ['don’t (command)', 'to bring, to take along', 'apparently'], ['Direct advice, without a negative', '“kayaknya” = it looks like']],
+  'Sambalnya pedas banget, tapi enak!': ['The sambal is super spicy, but it’s good!', 'At the table, surprised', '“-nya” on a noun = “the” (the one being talked about).', ['spicy', 'but', 'good, tasty'], ['“pedes”: spoken pronunciation, reversed order', 'More neutral']],
+  'Kamu kerja di mana? Jauh nggak dari sini?': ['Where do you work? Is it far from here?', 'Relaxed conversation', '“… nggak?” at the end of a question = “or not?”.', ['to work', 'far'], ['Asking where the office is', 'With “-nya”: more indirect']],
+  'Tunggu sebentar ya, aku cari parkir dulu.': ['Hang on a sec, I’ll find somewhere to park first.', 'On the phone, in the car', '“dulu” at the end of a sentence = first, before anything else.', ['to wait', 'a moment', 'to look for', 'first'], ['“bentar” = sebentar; “parkiran” = parking spot', 'Simpler: I’ll park first']],
+  'Kemarin aku nonton film sama teman-teman.': ['Yesterday I watched a film with friends.', 'Telling someone about your day', 'No conjugation: “kemarin” gives the past. Doubling “teman-teman” marks the plural.', ['yesterday', 'to watch (film, match)', 'with'], ['“bareng” = together', '“temen”: spoken pronunciation of “teman”']],
+  'Gimana kalau kita makan di luar malam ini?': ['How about we eat out tonight?', 'Suggesting an outing', '“gimana kalau…” = how about…? It’s the natural way to make a suggestion.', ['how', 'outside', 'evening, night'], ['“yuk” = come on, let’s go', 'Relaxed suggestion']],
+  'Aku belum ngerti, bisa diulang pelan-pelan?': ['I don’t get it yet, can you say it again slowly?', 'Polite, a little embarrassed', '“ngerti” = mengerti (to understand). “diulang” = to be repeated (passive of ulang).', ['to understand', 'repeated', 'slowly'], ['With an apology, active form “ulangi”', '“kurang ngerti” = didn’t quite understand']],
+  'Udah lama nggak ketemu, apa kabar?': ['Long time no see, how are you?', 'Reunion, happy', '“udah lama nggak…” = it’s been a long time since… not…', ['a long time', 'news'], ['Very common, more upbeat', 'With “banget” and “ya”: warmer']]
+};
+// Les phrases de départ s’affichent dans la langue de l’interface
+function applySeedLang() {
+  const fr = new Map(SEED.map(x => [x.id, x]));
+  const changed = [];
+  st.sentences.forEach(s => {
+    if (s.source !== 'base' || !fr.has(s.id)) return;
+    const F = fr.get(s.id), E = SEED_EN[s.id];
+    const v = LANG === 'en' && E ? { fr: E[0], contexte: E[1], note: E[2], mots: F.mots.map((m, i) => ({ w: m.w, fr: E[3][i] || m.fr })), nu: E[4] }
+      : { fr: F.fr, contexte: F.contexte, note: F.note, mots: F.mots, nu: (SEED_ALTS[s.id] || []).map(a => a[1]) };
+    if (s.fr === v.fr) return;
+    s.fr = v.fr; s.contexte = v.contexte; s.note = v.note; s.mots = v.mots;
+    if (Array.isArray(s.alternatives)) s.alternatives = s.alternatives.map((a, i) => ({ ...a, nuance: v.nu[i] || a.nuance }));
+    changed.push(s);
+  });
+  if (changed.length) DB.putMany('sentences', changed).catch(() => {});
+}
+
+
+/* ================= Interface en anglais ================= */
+// Les textes français de l’interface sont traduits à l’affichage ; l’indonésien (lang="id") n’est jamais touché
+const I18N_EN = {
+"Dictionnaire": "Dictionary",
+"Réglages": "Settings",
+"Navigation": "Navigation",
+"Réviser": "Review",
+"Discuter": "Chat",
+"Phrases": "Sentences",
+"Révisions": "Reviews",
+"Que réviser ?": "What to review?",
+"Mots du jour": "Today’s words",
+"Raccourcis clavier : Espace pour voir la réponse, 1 à 4 pour noter.": "Keyboard shortcuts: Space to show the answer, 1 to 4 to rate.",
+"Mes phrases": "My sentences",
+"Ajouter des phrases": "Add sentences",
+"Thème": "Topic",
+"Générer 5 phrases": "Generate 5 sentences",
+"À partir de ta phrase, en français ou en indonésien": "From your own sentence, in English or Indonesian",
+"Ex. : Je cherche une pharmacie ouverte": "E.g. I’m looking for an open pharmacy",
+"Préparer la carte": "Prepare the card",
+"Phrases ou mots": "Sentences or words",
+"Mots": "Words",
+"Rechercher une phrase": "Search for a sentence",
+"Rechercher un mot, en indonésien ou en français": "Search for a word, in Indonesian or English",
+"Mes mots": "My words",
+"Ajoute un mot depuis le dictionnaire avec « Apprendre ce mot », ou reprends ceux que tu as déjà consultés.": "Add a word from the dictionary with “Learn this word”, or pick up the ones you’ve already looked up.",
+"Ajouter des mots déjà consultés": "Add words I’ve looked up",
+"Rechercher un mot": "Search for a word",
+"Mode de conversation": "Conversation mode",
+"Écrit": "Written",
+"Oral": "Spoken",
+"Situation": "Situation",
+"Nouvelle conversation": "New conversation",
+"Ton message": "Your message",
+"Réponds en indonésien (ou en français si tu bloques)": "Reply in Indonesian (or in English if you get stuck)",
+"Envoyer": "Send",
+"Commencer la conversation orale": "Start the spoken conversation",
+"Commencer": "Start",
+"Touche le micro pour commencer.": "Tap the microphone to start.",
+"Sans écouteurs, ton micro se met en pause pendant que ton ami parle. Avec des écouteurs, coche l’option dans les réglages pour pouvoir lui couper la parole.": "Without headphones, your microphone pauses while your friend is talking. With headphones, tick the option in the settings so you can interrupt.",
+"Couper mon micro": "Mute my microphone",
+"Arrêter la conversation": "Stop the conversation",
+"Partie des réglages": "Settings section",
+"Utilisation": "General",
+"Technique": "Technical",
+"Pour commencer, indique ta clé API Gemini dans la partie « Technique ».": "To get started, enter your Gemini API key in the “Technical” section.",
+"Voix": "Voices",
+"Vitesse": "Speed",
+"Normale": "Normal",
+"Ralentie (0,85×)": "Slower (0.85×)",
+"Lire automatiquement les réponses dans « Discuter »": "Read replies aloud automatically in “Chat”",
+"J’utilise des écouteurs pendant la conversation orale (je peux couper la parole)": "I use headphones during spoken conversations (I can interrupt)",
+"Lire automatiquement la phrase au verso des cartes (consomme plus de quota)": "Read the sentence aloud automatically on the back of cards (uses more quota)",
+"Voix de secours": "Backup voice",
+"Utilisée quand aucune voix naturelle n’est disponible. Le choix et la vitesse ci-dessous ne concernent que cette voix.": "Used when no natural voice is available. The choice and speed below only apply to this voice.",
+"Voix du navigateur": "Browser voice",
+"Tester": "Test",
+"Vitesse de la voix de secours :": "Backup voice speed:",
+"Phrases à découvrir par jour (maximum)": "New sentences per day (maximum)",
+"Mots à découvrir par jour (maximum)": "New words per day (maximum)",
+"Tableau « Mots du jour » : traductions": "“Today’s words” table: translations",
+"Affichées à côté de chaque mot": "Shown next to each word",
+"Cachées (je touche l’œil pour les voir)": "Hidden (I tap the eye to see them)",
+"Les phrases et les mots que tu ajoutes attendent dans une file. Chaque jour, au maximum ce nombre entre dans tes révisions : rien n’est créé automatiquement. Le choix des types de cartes (sens de traduction, écoute, mots) se fait en haut de l’onglet Réviser.": "The sentences and words you add wait in a queue. Each day, at most this number enters your reviews: nothing is created automatically. The choice of card types (translation direction, listening, words) is made at the top of the Review tab.",
+"Apparence": "Appearance",
+"Couleur dominante (l’accent curcuma reste le même)": "Main colour (the turmeric accent stays the same)",
+"Couleur dominante": "Main colour",
+"Thème clair ou sombre": "Light or dark theme",
+"Clair": "Light",
+"Suivre l’appareil (sombre le soir si ton appareil l’est)": "Follow the device (dark in the evening if your device is)",
+"Sauvegarde": "Backup",
+"Tes phrases et ta progression restent sur cet appareil. Exporte-les régulièrement, et importe le fichier sur un autre appareil pour y reprendre où tu en étais. La clé API n’est pas incluse dans le fichier.": "Your sentences and progress stay on this device. Export them regularly, and import the file on another device to pick up where you left off. The API key is not included in the file.",
+"Exporter": "Export",
+"Importer": "Import",
+"Connexion à Gemini": "Gemini connection",
+"Clé API": "API key",
+"Vérifier": "Check",
+"La clé reste sur cet appareil et n’est envoyée qu’à Google.": "The key stays on this device and is only sent to Google.",
+"Comment obtenir une clé gratuite ?": "How do I get a free key?",
+"Modèle pour le texte": "Model for text",
+"Modèle rapide (dictionnaire, vérifications, prof)": "Fast model (dictionary, checks, teacher)",
+"Mesurer la vitesse des modèles": "Measure model speed",
+"Modèle pour la conversation orale": "Model for spoken conversation",
+"Modèle pour la voix": "Model for voices",
+"Voix naturelles : Google Cloud (facultatif)": "Natural voices: Google Cloud (optional)",
+"Les mêmes voix que Gemini, avec un quota gratuit d’un million de caractères par mois au lieu d’une dizaine de phrases par jour. Utilisées en priorité si une clé est indiquée.": "The same voices as Gemini, with a free quota of one million characters a month instead of about ten sentences a day. Used first if a key is entered.",
+"Clé API Google Cloud": "Google Cloud API key",
+"Synchronisation entre appareils": "Sync between devices",
+"Tes phrases et ta progression sont gardées dans un Gist privé de ton compte GitHub, et fusionnées automatiquement entre ton ordinateur et ton téléphone. Indique le même jeton sur chaque appareil.": "Your sentences and progress are kept in a private Gist on your GitHub account, and merged automatically between your computer and your phone. Enter the same token on each device.",
+"Jeton GitHub (droit « gist » uniquement)": "GitHub token (“gist” permission only)",
+"Activer et synchroniser": "Enable and sync",
+"Désactiver": "Disable",
+"Maintenance": "Maintenance",
+"Les sons déjà générés sont gardés sur l’appareil pour être rejoués sans délai ni quota. Tu peux les effacer si tu manques de place.": "Sounds already generated are kept on the device so they replay instantly without using quota. You can delete them if you’re short of space.",
+"Vider le cache audio": "Clear the audio cache",
+"Retour": "Back",
+"Fermer": "Close",
+"Langue": "Language",
+"Langue de l’interface": "Interface language",
+"féminine": "female",
+"masculine": "male",
+"Alterner": "Alternate",
+"une des quatre voix selon la phrase": "one of the four voices, depending on the sentence",
+"Vie quotidienne": "Daily life",
+"Au warung et au restaurant": "At the warung and restaurant",
+"Transports (ojek, Grab, train)": "Transport (ojek, Grab, train)",
+"Entre amis": "Among friends",
+"Au travail, entre collègues": "At work, with colleagues",
+"Voyage et hôtel": "Travel and hotels",
+"Famille et voisins": "Family and neighbours",
+"Courses et marché": "Shopping and markets",
+"Santé et pharmacie": "Health and pharmacy",
+"Sentiments et réactions": "Feelings and reactions",
+"Météo et nature": "Weather and nature",
+"Thème libre": "Any topic",
+"Conversation libre": "Free conversation",
+"Au warung, je commande": "At the warung, ordering",
+"Retrouvailles avec un ami": "Meeting up with a friend",
+"En ojek ou en Grab": "On an ojek or in a Grab",
+"Préparer un week-end ensemble": "Planning a weekend together",
+"Au bureau, pause café": "At the office, coffee break",
+"Au marché, je négocie": "At the market, haggling",
+"Chez les voisins": "At the neighbours’",
+"Je cherche mon chemin": "Asking for directions",
+"Raconter sa journée": "Talking about your day",
+"Parler de la Belgique": "Talking about Belgium",
+"Bleu": "Blue",
+"Net et lisible": "Crisp and readable",
+"Bleu-vert lagon": "Lagoon blue-green",
+"Vert feuille": "Leaf green",
+"Indigo profond": "Deep indigo",
+"Rose hibiscus": "Hibiscus pink",
+"Mise à jour incomplète : vérifie que index.html, app.js et sw.js ont bien été remplacés sur GitHub, puis recharge la page.": "Incomplete update: check that index.html, app.js and sw.js were all replaced on GitHub, then reload the page.",
+"Le stockage est indisponible dans ce navigateur : tes données seront perdues à la fermeture.": "Storage is unavailable in this browser: your data will be lost when you close it.",
+"Impossible d’enregistrer sur cet appareil.": "Unable to save on this device.",
+"Impossible d’enregistrer ta progression sur cet appareil.": "Unable to save your progress on this device.",
+"Contenu": "Content",
+"Sens": "Direction",
+"Écoute des phrases, sans le texte": "Listening to sentences, without the text",
+"Non": "No",
+"Avec": "With",
+"Seulement": "Only",
+"Les deux": "Both",
+"Phrases et mots": "Sentences and words",
+"dans les deux sens": "both directions",
+"avec écoute": "with listening",
+"écoute seulement": "listening only",
+"FR → ID": "EN → ID",
+"ID → FR": "ID → EN",
+"Phrases FR → ID": "Sentences EN → ID",
+"Phrases ID → FR": "Sentences ID → EN",
+"Écoute": "Listening",
+"Mots ID → FR": "Words ID → EN",
+"Mots FR → ID": "Words EN → ID",
+"à revoir": "to review",
+"nouvelles": "new",
+"Révision en avance": "Reviewing ahead",
+"Entraînement libre : ta progression n’est pas modifiée": "Free practice: your progress is not affected",
+"Arrêter": "Stop",
+"Terminé pour aujourd’hui": "Done for today",
+"Aucune carte en attente.": "No cards waiting.",
+"Tu veux continuer ?": "Want to keep going?",
+"10 nouvelles cartes de plus": "10 more new cards",
+"Réviser en avance": "Review ahead",
+"Entraînement libre": "Free practice",
+"Le résumé des mots vus aujourd’hui": "A summary of the words you saw today",
+"Ajouter des phrases ou des mots": "Add sentences or words",
+"Réviser en avance fonctionne, mais une carte revue trop tôt s’ancre un peu moins : les intervalles suivants grandiront moins vite.": "Reviewing ahead works, but a card reviewed too early sticks a little less: the next intervals will grow more slowly.",
+"Ta réponse": "Your answer",
+"Ta réponse, écrite ou dictée (facultatif)": "Your answer, typed or spoken (optional)",
+"Dicter ma réponse": "Dictate my answer",
+"Arrêter la dictée": "Stop dictation",
+"Je t’écoute… parle en indonésien": "I’m listening… speak Indonesian",
+"Transcription en cours…": "Transcribing…",
+"Dis-le en indonésien": "Say it in Indonesian",
+"Traduis en français": "Translate into English",
+"▶ Écouter": "▶ Listen",
+"Écouter la phrase": "Listen to the sentence",
+"Écoute et comprends": "Listen and understand",
+"Que veut dire ce mot ?": "What does this word mean?",
+"Comment dit-on en indonésien ?": "How do you say this in Indonesian?",
+"Voir la réponse": "Show the answer",
+"Carte suivante": "Next card",
+"À revoir": "Again",
+"Difficile": "Hard",
+"Bien": "Good",
+"Facile": "Easy",
+"1 jour": "1 day",
+"1 mois": "1 month",
+"✓ Exact": "✓ Correct",
+"Racine :": "Root:",
+"▶ Écouter l’exemple": "▶ Listen to the example",
+"Recherche d’autres façons de le dire…": "Looking for other ways to say it…",
+"Autres façons de le dire": "Other ways to say it",
+"Écouter": "Listen",
+"Poser une question au prof": "Ask the teacher",
+"✓ Ta réponse correspond à une formulation courante.": "✓ Your answer matches a common way of saying it.",
+"Vérification de ta réponse…": "Checking your answer…",
+"Je n’ai rien entendu. Réessaie en parlant un peu plus près du micro.": "I didn’t hear anything. Try again a little closer to the microphone.",
+"Ce navigateur ne donne pas accès au micro.": "This browser doesn’t give access to the microphone.",
+"Je n’ai rien entendu. Touche le micro, parle, puis touche-le à nouveau.": "I didn’t hear anything. Tap the microphone, speak, then tap it again.",
+"Gemini n’a rien transcrit. Réessaie.": "Gemini didn’t transcribe anything. Try again.",
+"Sur Mac : Réglages Système, puis Confidentialité et sécurité, puis Micro, et coche Google Chrome. Quitte ensuite complètement Chrome et rouvre-le.": "On a Mac: System Settings, then Privacy & Security, then Microphone, and tick Google Chrome. Then quit Chrome completely and reopen it.",
+"Sur Windows : Paramètres, puis Confidentialité et sécurité, puis Microphone. Active « Accès au microphone » et « Autoriser les applications de bureau à accéder au microphone ». Redémarre ensuite Chrome.": "On Windows: Settings, then Privacy & security, then Microphone. Turn on “Microphone access” and “Let desktop apps access your microphone”. Then restart Chrome.",
+"Vérifie dans les réglages de l’appareil que Chrome a le droit d’utiliser le micro, puis redémarre Chrome.": "Check in your device settings that Chrome is allowed to use the microphone, then restart Chrome.",
+"Le micro est autorisé, mais le traitement du son n’a pas pu démarrer dans ce navigateur. Recharge la page et réessaie.": "The microphone is allowed, but audio processing couldn’t start in this browser. Reload the page and try again.",
+"Aucun micro n’a été trouvé. Branche ou active un micro, puis réessaie.": "No microphone was found. Plug in or turn on a microphone, then try again.",
+"Le micro est déjà utilisé par une autre application (Teams, Zoom, WhatsApp…) ou ne répond pas. Ferme-la, puis réessaie.": "The microphone is already in use by another app (Teams, Zoom, WhatsApp…) or isn’t responding. Close it, then try again.",
+"Le micro n’est accessible que depuis l’adresse https de l’app.": "The microphone is only available from the app’s https address.",
+"Le micro n’a pas pu démarrer.": "The microphone couldn’t start.",
+"Quota gratuit de Gemini atteint pour l’instant. Réessaie dans une minute ou demain.": "Gemini’s free quota is used up for now. Try again in a minute or tomorrow.",
+"Modèle introuvable pour ta clé. Touche « Vérifier » dans les réglages.": "Model not found for your key. Tap “Check” in the settings.",
+"Requête refusée par Google : vérifie ta clé API.": "Request refused by Google: check your API key.",
+"Ajoute ta clé API Gemini dans les réglages.": "Add your Gemini API key in the settings.",
+"Gemini ne répond pas (délai dépassé). Réessaie, ou choisis un autre modèle dans les réglages.": "Gemini isn’t responding (timed out). Try again, or choose another model in the settings.",
+"Pas de connexion à Google. Vérifie ta connexion internet.": "No connection to Google. Check your internet connection.",
+"Aucune demande à Gemini depuis 9 h.": "No Gemini requests since 9 am.",
+"La réponse de Gemini était incomplète. Réessaie.": "Gemini’s answer was incomplete. Try again.",
+"Quota gratuit du jour atteint pour tous tes modèles Gemini. Tout refonctionnera demain à 9 h. Ce que tu as fait est conservé : tu pourras relancer la demande.": "Today’s free quota is used up for all your Gemini models. Everything will work again tomorrow at 9 am (Belgian time). Your work is saved: you can try again then.",
+"Gemini est très sollicité en ce moment. Réessaie dans une minute.": "Gemini is very busy right now. Try again in a minute.",
+"Gemini n’a pas renvoyé d’audio. Essaie un autre modèle de voix dans les réglages.": "Gemini didn’t return any audio. Try another voice model in the settings.",
+"Gemini n’a pas renvoyé d’audio.": "Gemini didn’t return any audio.",
+"Google Cloud n’a pas renvoyé d’audio.": "Google Cloud didn’t return any audio.",
+"Touche à nouveau ▶ pour lancer le son.": "Tap ▶ again to play the sound.",
+"Aucune voix indonésienne disponible sur cet appareil.": "No Indonesian voice available on this device.",
+"Apprendre ce mot": "Learn this word",
+"Dans tes mots ✓": "In your words ✓",
+"Ajouter l’exemple à mes révisions": "Add the example to my reviews",
+"Ajouté à tes révisions ✓": "Added to your reviews ✓",
+"Déjà dans tes révisions": "Already in your reviews",
+"Gemini est un peu lent, encore un instant…": "Gemini is a bit slow, just a moment…",
+"Réessayer": "Try again",
+"Mot à chercher": "Word to look up",
+"Mot indonésien ou français": "Indonesian or English word",
+"Chercher": "Search",
+"Mots consultés": "Words looked up",
+"Les mots que tu consultes apparaîtront ici, et resteront disponibles hors ligne.": "The words you look up will appear here, and stay available offline.",
+"Mot": "Word",
+"Phrase": "Sentence",
+"Question au prof": "Ask the teacher",
+"Pourquoi ?": "Why?",
+"Donne-moi d’autres exemples": "Give me more examples",
+"Ma réponse est-elle vraiment fausse ?": "Is my answer really wrong?",
+"Prof": "Teacher",
+"Ajouté ✓": "Added ✓",
+"+ Révisions": "+ Reviews",
+"Le prof réfléchit…": "The teacher is thinking…",
+"Ta question": "Your question",
+"Pose ta question, en français ou en indonésien": "Ask your question, in English or Indonesian",
+"Explique-moi le vocabulaire": "Explain the vocabulary",
+"Décompose la phrase mot à mot": "Break the sentence down word by word",
+"Comment l’utiliser ?": "How do I use it?",
+"Quels mots de la même famille ?": "Which words are in the same family?",
+"Période": "Period",
+"Aujourd’hui": "Today",
+"Hier": "Yesterday",
+"7 jours": "7 days",
+"Quels mots": "Which words",
+"Tous les mots vus": "All words seen",
+"Mes mots à réviser": "My words to review",
+"1 mot": "1 word",
+"Tout masquer": "Hide all",
+"Tout afficher": "Show all",
+"Indonésien": "Indonesian",
+"Français": "English",
+"consulté": "looked up",
+"ajouté aux révisions": "added to reviews",
+"révisé": "reviewed",
+"dans une phrase": "in a sentence",
+"Masquer": "Hide",
+"Aucun de tes mots à réviser pour cette période. Ajoute des mots depuis le dictionnaire avec « Apprendre ce mot ».": "None of your words to review for this period. Add words from the dictionary with “Learn this word”.",
+"Aucun mot pour cette période. Les mots apparaissent ici quand tu les consultes dans le dictionnaire, quand tu révises tes mots, ou quand tu révises une phrase qui a des mots-clés.": "No words for this period. Words appear here when you look them up in the dictionary, review your words, or review a sentence with keywords.",
+"Nouvelle": "New",
+"Nouveau": "New",
+"Nouvelle.": "New.",
+"Nouveau.": "New.",
+"À revoir aujourd’hui": "Due today",
+"À revoir aujourd’hui.": "Due today.",
+"Prochaine révision demain": "Next review tomorrow",
+"Prochaine révision demain.": "Next review tomorrow.",
+"Demain": "Tomorrow",
+"Aucun mot ne correspond.": "No matching word.",
+"Aucun mot pour l’instant. Dans le dictionnaire, touche « Apprendre ce mot », ou ajoute ci-dessus des mots que tu as déjà consultés.": "No words yet. In the dictionary, tap “Learn this word”, or add words you’ve already looked up above.",
+"Retirer de mes mots": "Remove from my words",
+"Coche les mots que tu veux apprendre.": "Tick the words you want to learn.",
+"Ajouter à mes mots": "Add to my words",
+"Tous les mots que tu as consultés sont déjà dans ta liste.": "All the words you looked up are already in your list.",
+"Commencer une nouvelle conversation ? L’actuelle sera effacée.": "Start a new conversation? The current one will be erased.",
+"Aucune phrase ne correspond.": "No matching sentence.",
+"Supprimer": "Delete",
+"Gemini n’a proposé aucune phrase. Réessaie.": "Gemini didn’t suggest any sentences. Try again.",
+"Cette phrase était déjà dans tes révisions.": "This sentence was already in your reviews.",
+"Gemini prépare…": "Gemini is preparing…",
+"En attente…": "Waiting…",
+"Tu peux continuer ailleurs ou fermer l’app : la demande reprendra à la prochaine ouverture.": "You can carry on elsewhere or close the app: the request will resume next time you open it.",
+"Ajouter la sélection": "Add the selection",
+"Ignorer": "Ignore",
+"Demande envoyée. Tu peux continuer pendant que Gemini prépare les phrases.": "Request sent. You can carry on while Gemini prepares the sentences.",
+"Écris d’abord une phrase.": "Write a sentence first.",
+"Demande envoyée. La carte sera ajoutée à tes révisions dès qu’elle sera prête.": "Request sent. The card will be added to your reviews as soon as it’s ready.",
+"À corriger": "Needs correcting",
+"Correct, mais peu naturel": "Correct, but not very natural",
+"En indonésien, ça donne": "In Indonesian, that’s",
+"Remarque": "Note",
+"Autre façon de le dire": "Another way to say it",
+"Plus naturel": "More natural",
+"✓ Parfait": "✓ Perfect",
+"Poser une question": "Ask a question",
+"Discuter en indonésien": "Chat in Indonesian",
+"Choisis une situation puis touche « Nouvelle conversation ». Ton ami ou ton amie te répond, corrige tes messages et te montre comment le dire plus naturellement.": "Choose a situation, then tap “New conversation”. Your friend replies, corrects your messages and shows you how to say things more naturally.",
+"Si tu bloques, écris en français : tu recevras la version indonésienne.": "If you get stuck, write in English: you’ll get the Indonesian version.",
+"Masquer la traduction": "Hide translation",
+"Traduction": "Translation",
+"Ajouté à tes révisions.": "Added to your reviews.",
+"Cette phrase est déjà dans tes révisions.": "This sentence is already in your reviews.",
+"La session arrive à sa limite de durée et va bientôt se terminer.": "The session is reaching its time limit and will end soon.",
+"Ce navigateur ne donne pas accès au micro. Ouvre l’app depuis son adresse https.": "This browser doesn’t give access to the microphone. Open the app from its https address.",
+"Quota gratuit de la conversation orale atteint pour l’instant. Réessaie plus tard.": "The free quota for spoken conversation is used up for now. Try again later.",
+"Ce modèle ne permet pas la conversation orale. Touche « Vérifier » dans les réglages pour détecter les modèles.": "This model doesn’t support spoken conversation. Tap “Check” in the settings to detect the models.",
+"La conversation s’est interrompue.": "The conversation was interrupted.",
+"Ton ami": "Your friend",
+"Ton micro est coupé.": "Your microphone is muted.",
+"Je t’écoute… parle quand tu veux.": "I’m listening… speak whenever you like.",
+"Fin de la conversation…": "Ending the conversation…",
+"Terminer la conversation": "End the conversation",
+"Terminer": "End",
+"Réactiver mon micro": "Unmute my microphone",
+"▶ Réécouter": "▶ Replay",
+"Bilan de la conversation": "Conversation review",
+"Tu as dit": "You said",
+"Corrigé": "Corrected",
+"Voir les corrections de ce que j’ai dit": "See corrections of what I said",
+"Analyse de ce que tu as dit…": "Analysing what you said…",
+"Jeton GitHub refusé : vérifie-le ou crée-en un nouveau.": "GitHub token refused: check it or create a new one.",
+"Le jeton GitHub n’a pas le droit d’accéder aux Gists (coche « gist » en le créant).": "The GitHub token isn’t allowed to access Gists (tick “gist” when creating it).",
+"Synchronisation…": "Syncing…",
+"Pas de connexion : la synchronisation reprendra plus tard.": "No connection: syncing will resume later.",
+"Synchronisation désactivée.": "Sync disabled.",
+"En attente de la première synchronisation.": "Waiting for the first sync.",
+"Colle d’abord ton jeton GitHub.": "Paste your GitHub token first.",
+"Touche « Vérifier » pour détecter": "Tap “Check” to detect",
+"Touche d’abord « Vérifier » pour détecter les modèles.": "Tap “Check” first to detect the models.",
+"Aucune voix indonésienne sur cet appareil": "No Indonesian voice on this device",
+"Une seule voix indonésienne sur cet appareil. D’autres peuvent s’installer dans les réglages de synthèse vocale du téléphone ou de l’ordinateur.": "Only one Indonesian voice on this device. Others can be installed in the text-to-speech settings of your phone or computer.",
+"normale": "normal",
+"Sauvegarde exportée.": "Backup exported.",
+"Ce fichier n’est pas une sauvegarde lisible.": "This file isn’t a readable backup.",
+"Ce fichier n’est pas une sauvegarde de Sedikit-sedikit.": "This file isn’t a Sedikit-sedikit backup.",
+"Sauvegarde importée.": "Backup imported.",
+"Vérification…": "Checking…",
+"Colle d’abord la clé Google Cloud.": "Paste the Google Cloud key first.",
+"Test en cours…": "Testing…",
+"Clé valide : les voix Google Cloud seront utilisées en priorité.": "Valid key: Google Cloud voices will be used first.",
+"Aucune voix indonésienne n’est installée sur cet appareil.": "No Indonesian voice is installed on this device.",
+"Cache audio vidé.": "Audio cache cleared.",
+"Niveau": "Level",
+"Registre": "Register",
+"Longueur des phrases": "Sentence length",
+"Vocabulaire": "Vocabulary",
+"Exigence des corrections": "Strictness of corrections",
+"Grammaire": "Grammar",
+"Longueur des répliques en conversation": "Length of replies in conversations",
+"A2 · faux débutant": "A2 · false beginner",
+"B1 · intermédiaire": "B1 · intermediate",
+"B2 · avancé": "B2 · advanced",
+"Soigné": "Polished",
+"Courant": "Everyday",
+"Familier": "Casual",
+"Courtes": "Short",
+"Moyennes": "Medium",
+"Longues": "Long",
+"Très courant": "Very common",
+"Riche": "Rich",
+"Indulgente": "Lenient",
+"Stricte": "Strict",
+"Simple": "Simple",
+"Intermédiaire": "Intermediate",
+"Avancée": "Advanced",
+"Normales": "Normal",
+"Libres": "Free",
+"Plus de réglages": "More settings",
+"Ces réglages s’appliquent au contenu créé ensuite : nouvelles phrases, dictionnaire, chat, prof et vérifications. Choisir un niveau règle aussi la longueur, le vocabulaire, la grammaire, l’exigence et les répliques ; le registre reste à part.": "These settings apply to content created from now on: new sentences, dictionary, chat, teacher and checks. Choosing a level also sets length, vocabulary, grammar, strictness and replies; the register stays separate.",
+"Bienvenue": "Welcome",
+"Sedikit-sedikit t’aide à apprendre l’indonésien de tous les jours : révisions espacées, dictionnaire, conversations écrites et orales.": "Sedikit-sedikit helps you learn everyday Indonesian: spaced reviews, a dictionary, and written and spoken conversations.",
+"Obtenir ta clé Gemini (gratuite, environ 3 minutes)": "Get your Gemini key (free, about 3 minutes)",
+"Ouvre": "Open",
+"et connecte-toi avec ton compte Google.": "and sign in with your Google account.",
+"Touche « Create API key » (« Créer une clé API »), puis choisis un projet ou laisse Google en créer un.": "Tap “Create API key”, then choose a project or let Google create one.",
+"Copie la clé : elle commence par « AIza ».": "Copy the key: it starts with “AIza”.",
+"Colle-la ci-dessous, puis touche « Vérifier ».": "Paste it below, then tap “Check”.",
+"La clé reste sur cet appareil et n’est envoyée qu’à Google. Le niveau gratuit suffit pour un usage personnel ; Google peut toutefois utiliser ces échanges pour améliorer ses produits.": "The key stays on this device and is only sent to Google. The free tier is enough for personal use; Google may however use these exchanges to improve its products.",
+"Plus tard": "Later",
+"Colle d’abord ta clé API.": "Paste your API key first.",
+"Clé valide. Tout est prêt !": "Valid key. You’re all set!"
+};
+const I18N_RX = [
+  [/^Version (\d+), (\d+) décembre (\d+)$/, 'Version $1, $2 December $3'],
+  [/^Prochaine révision prévue : (.+)\.$/, 'Next review: $1.'],
+  [/^(\d+) cartes pas encore vues$/, '$1 cards not seen yet'],
+  [/^1 carte pas encore vue$/, '1 card not seen yet'],
+  [/^1 carte prévue dans les (\d+) prochains jours$/, '1 card due in the next $1 days'],
+  [/^(\d+) cartes prévues dans les (\d+) prochains jours$/, '$1 cards due in the next $2 days'],
+  [/^1 carte déjà vue, sans effet sur ta progression$/, '1 card already seen, no effect on your progress'],
+  [/^(\d+) cartes déjà vues, sans effet sur ta progression$/, '$1 cards already seen, no effect on your progress'],
+  [/^(\d+) jours$/, '$1 days'], [/^(\d+) mois$/, '$1 months'], [/^([\d,]+) an$/, (m, a) => a.replace(',', '.') + ' yr'],
+  [/^Ta réponse : (.*)$/, 'Your answer: $1'], [/^Attendu :$/, 'Expected:'], [/^Ta réponse :$/, 'Your answer:'],
+  [/^Ton message :$/, 'Your message:'], [/^Corrigé :$/, 'Corrected:'], [/^Plus naturel :$/, 'More natural:'],
+  [/^✓ Correct \((\d+) s\)$/, '✓ Correct ($1 s)'], [/^≈ Acceptable \((\d+) s\)$/, '≈ Acceptable ($1 s)'], [/^✗ À revoir \((\d+) s\)$/, '✗ Needs work ($1 s)'],
+  [/^Requête refusée par Google : (.*)$/, 'Request refused by Google: $1'],
+  [/^Gemini est surchargé ou indisponible \((.*)\)\. Réessaie dans un instant\.$/, 'Gemini is overloaded or unavailable ($1). Try again in a moment.'],
+  [/^Erreur (\d+)(.*)$/, 'Error $1$2'],
+  [/^Demandes à Gemini depuis 9 h : (.*), dont (\d+) préparées à l’avance\. Quota épuisé pour l’instant : (.*)\.$/, 'Gemini requests since 9 am: $1, of which $2 prepared in advance. Quota used up for now: $3.'],
+  [/^Demandes à Gemini depuis 9 h : (.*), dont (\d+) préparées à l’avance\.$/, 'Gemini requests since 9 am: $1, of which $2 prepared in advance.'],
+  [/^Aucune demande à Gemini depuis 9 h\. Quota épuisé pour l’instant : (.*)\.$/, 'No Gemini requests since 9 am. Quota used up for now: $1.'],
+  [/^Quota de (.+) épuisé : réponse fournie par (.+)\.$/, 'Quota for $1 used up: answer provided by $2.'],
+  [/^Gemini est très sollicité : nouvel essai dans (\d+) s…$/, 'Gemini is very busy: retrying in $1 s…'],
+  [/^Recherche de « (.+) »…$/, 'Looking up “$1”…'],
+  [/^Afficher la traduction de (.+)$/, 'Show the translation of $1'],
+  [/^Écouter (.+)$/, 'Listen to $1'],
+  [/^Retenir (.+)$/, 'Keep $1'],
+  [/^Tester (.+)$/, 'Test $1'],
+  [/^(\d+) mots$/, '$1 words'],
+  [/^Prochaine révision dans (\d+) jours\.?$/, (m, a) => `Next review in ${a} days` + (m.endsWith('.') ? '.' : '')],
+  [/^Dans (\d+) j$/, 'In $1 d'], [/^Dans (\d+) sem\.$/, 'In $1 wk'], [/^Dans (\d+) mois$/, 'In $1 mo'],
+  [/^Touche un mot pour voir sa traduction, sa racine et un exemple\. (.+)\.$/, (m, a) => `Tap a word to see its translation, root and an example. ${tx(a)}.`],
+  [/^Retirer « (.+) » de tes mots et sa progression \?$/, 'Remove “$1” and its progress from your words?'],
+  [/^Supprimer « (.+) » et sa progression \?$/, 'Delete “$1” and its progress?'],
+  [/^Remplacer les phrases et la progression de cet appareil par celles du fichier \((\d+) phrases\) \?$/, 'Replace the sentences and progress on this device with those in the file ($1 sentences)?'],
+  [/^1 mot ajouté\.$/, '1 word added.'], [/^(\d+) mots ajoutés\.$/, '$1 words added.'],
+  [/^Ajoutée à tes révisions : (.+)$/, 'Added to your reviews: $1'],
+  [/^(\d+) phrases prêtes à valider dans « Mes phrases »\.$/, '$1 sentences ready to check in “My sentences”.'],
+  [/^Préparé en (\d+) s\.$/, 'Prepared in $1 s.'],
+  [/^(\d+) phrases? ajoutées?(?:, (\d+) déjà présentes?)?\.$/, (m, a, b) => `${a} sentence${a === '1' ? '' : 's'} added` + (b ? `, ${b} already there.` : '.')],
+  [/^Gemini prépare… (\d+) s$/, 'Gemini is preparing… $1 s'],
+  [/^5 phrases : (.+)$/, (m, a) => `5 sentences: ${tx(a)}`],
+  [/^Ma phrase : « (.+) »$/, 'My sentence: “$1”'],
+  [/^(.+) prépare la situation…$/, '$1 is setting the scene…'], [/^(.+) écrit…$/, '$1 is typing…'], [/^(.+) parle…$/, '$1 is speaking…'],
+  [/^(.*) \(Détail technique : (.*)\)$/, (m, a, b) => `${tx(a)} (Technical detail: ${b})`],
+  [/^Chrome a l’autorisation du site, mais c’est ton ordinateur qui bloque le micro pour Chrome\. (.*)$/, (m, a) => `Chrome has permission for this site, but your computer is blocking the microphone for Chrome. ${tx(a)}`],
+  [/^Le micro est bloqué pour ce site\. Clique sur l’icône à gauche de l’adresse, mets Micro sur « Autoriser », puis recharge la page\.\s*$/, 'The microphone is blocked for this site. Click the icon to the left of the address, set Microphone to “Allow”, then reload the page.'],
+  [/^La conversation s’est interrompue : (.*)$/, 'The conversation was interrupted: $1'],
+  [/^GitHub : (.*)$/, 'GitHub: $1'],
+  [/^1 phrase récupérée depuis ton autre appareil\.$/, '1 sentence retrieved from your other device.'],
+  [/^(\d+) phrases récupérées depuis ton autre appareil\.$/, '$1 sentences retrieved from your other device.'],
+  [/^Synchronisé (.+)\.$/, 'Synced $1.'],
+  [/^(.+) : mesure…$/, '$1: measuring…'], [/^(.+) : ([\d,]+) s$/, (m, a, b) => `${a}: ${b.replace(',', '.')} s`], [/^(.+) : indisponible \((.*)\)$/, '$1: unavailable ($2)'],
+  [/^Le plus rapide, (.+), est maintenant utilisé pour le dictionnaire, les vérifications et le prof\.$/, 'The fastest, $1, is now used for the dictionary, checks and the teacher.'],
+  [/^(\d+) voix indonésiennes trouvées sur cet appareil\.$/, '$1 Indonesian voices found on this device.'],
+  [/^Phrases : (\d+)\. Déjà vues : (\d+)\. Bien ancrées \(révision espacée de 3 semaines ou plus\) : (\d+)\. Mots à apprendre : (\d+)\. Mots dans ton dictionnaire : (\d+)\.$/, 'Sentences: $1. Seen: $2. Well anchored (spaced 3 weeks or more): $3. Words to learn: $4. Words in your dictionary: $5.'],
+  [/^Clé valide\. Modèles disponibles : (\d+) pour le texte, (\d+) pour la voix\.$/, 'Valid key. Available models: $1 for text, $2 for voice.'],
+  [/^(.*) Vérifie que l’API Text-to-Speech est activée et que la facturation est liée au projet\.$/, (m, a) => `${tx(a)} Check that the Text-to-Speech API is enabled and billing is linked to the project.`],
+  [/^Démarrage impossible : (.*)$/, 'Unable to start: $1'],
+  [/^Vitesse de la voix de secours : (.*)$/, (m, a) => `Backup voice speed: ${tx(a)}`]
+];
+
+const hasKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+function txCore(t) {
+  if (hasKey(I18N_EN, t)) return I18N_EN[t];
+  for (const [re, rep] of I18N_RX) if (re.test(t)) return t.replace(re, rep);
+  if (t.includes(', ')) { const parts = t.split(', ').map(p => hasKey(I18N_EN, p) ? I18N_EN[p] : null); if (parts.every(x => x != null)) return parts.join(', '); }
+  return null;
+}
+function tx(s) {
+  if (LANG !== 'en' || s == null) return s;
+  const str = String(s), t = str.trim(); if (!t) return str;
+  const r = txCore(t); return r == null ? str : str.replace(t, () => r);
+}
+function skipNode(el) {
+  if (!el) return true;
+  if (el.closest('script, style, textarea, [data-noi18n]')) return true;
+  const l = el.closest('[lang]'); return !!(l && l.getAttribute('lang') === 'id');
+}
+function trNode(n) { const p = n.parentElement; if (skipNode(p)) return; const v = n.nodeValue, r = tx(v); if (r !== v) n.nodeValue = r; }
+function trAttrs(el) {
+  if (!el.getAttribute || (el.closest && el.closest('[data-noi18n]'))) return;
+  for (const a of ['placeholder', 'aria-label', 'title']) { const v = el.getAttribute(a); if (v) { const r = tx(v); if (r !== v) el.setAttribute(a, r); } }
+}
+function trTree(root) {
+  if (root.nodeType === 3) { trNode(root); return; }
+  if (root.nodeType !== 1) return;
+  trAttrs(root); root.querySelectorAll('[placeholder],[aria-label],[title]').forEach(trAttrs);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) trNode(n);
+}
+function startTranslator() {
+  trTree(document.body);
+  new MutationObserver(ms => {
+    for (const m of ms) {
+      if (m.type === 'characterData') trNode(m.target);
+      else if (m.type === 'attributes') trAttrs(m.target);
+      else m.addedNodes.forEach(trTree);
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'aria-label', 'title'] });
+}
 
 /* ================= Petites aides ================= */
+function confirm(msg) { return window.confirm(tx(msg)); }
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -242,6 +822,10 @@ async function init() {
   await DB.open();
   const metas = await DB.all('meta');
   metas.forEach(m => { if (m.k === 'settings') Object.assign(st.settings, m.v); if (m.k === 'daily') st.daily = m.v; });
+  if (!st.settings.lang) { st.settings.lang = /^fr/i.test(navigator.language || '') ? 'fr' : 'en'; saveSettings(); }
+  LANG = st.settings.lang === 'en' ? 'en' : 'fr';
+  document.documentElement.lang = LANG;
+  if (LANG === 'en') startTranslator();
   document.documentElement.dataset.theme = st.settings.theme || 'light';
   document.documentElement.dataset.palette = st.settings.palette || 'bleu';
   st.settings.thinkVariant = st.settings.thinkVariant || {}; st.settings.ttsVariant = st.settings.ttsVariant || {}; st.settings.quotaHit = st.settings.quotaHit || {};
@@ -266,8 +850,10 @@ async function init() {
     await addSentences(SEED.map(x => ({ ...x, alternatives: seedAlts(x.id), source: 'base' }))).saved;
     await DB.put('meta', { k: 'seeded', v: true });
   }
+  applySeedLang();
   bindUI(); renderSettings(); renderPhrases(); renderJobs(); renderRevFilter(); showNext(); updateBadge(); renderChat();
   if (st.jobs.some(j => j.status === 'pending')) runJobs();
+  if (!st.settings.apiKey && !st.settings.welcomed) setTimeout(openWelcome, 300);
   if (chat && chat.starting) startChat(chat);
   else if (chat && chat.waiting) replyChat();
   setInterval(() => { updateBadge(); if (!cur) showNext(); }, 60000);
@@ -428,7 +1014,7 @@ function showNext() {
   $('#sessionBar').innerHTML = sessionMode ? `<p>${sessionMode === 'ahead' ? 'Révision en avance' : 'Entraînement libre : ta progression n’est pas modifiée'}</p><button class="btn" data-sess="stop">Arrêter</button>` : '';
   if (!cur) {
     const next = [...st.cards.values()].filter(c => c.state !== 'new' && active(c)).sort((a, b) => a.due - b.due)[0];
-    const when = next ? new Date(next.due).toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long' }) : null;
+    const when = next ? new Date(next.due).toLocaleDateString(LOCALE(), { weekday: 'long', day: 'numeric', month: 'long' }) : null;
     const nNew = eligibleNew(true).length, nAhead = aheadCards().length, nPool = practicePool().length;
     area.innerHTML = `<div class="card done"><h2 style="margin:0">Terminé pour aujourd’hui</h2>
       <p>${when ? 'Prochaine révision prévue : ' + esc(when) + '.' : 'Aucune carte en attente.'}</p>
@@ -545,7 +1131,7 @@ function renderCheck(s, typed) {
 Phrase française : « ${s.fr} »
 Réponse attendue : « ${s.id} »${(s.alternatives || []).length ? `\nVariantes acceptées : ${s.alternatives.map(a => '« ' + a.id + ' »').join(', ')}` : ''}
 Réponse de l’apprenant : « ${typed} »`;
-  const summary = `<p><b>${esc(s.fr)}</b></p><p lang="id">Attendu : ${esc(s.id)}</p><p lang="id">Ta réponse : ${esc(typed)}</p>`;
+  const summary = `<p><b>${esc(s.fr)}</b></p><p>Attendu : <span lang="id">${esc(s.id)}</span></p><p>Ta réponse : <span lang="id">${esc(typed)}</span></p>`;
   const askBtn = '<button class="say" id="askBtn">Poser une question au prof</button>';
   const wireAsk = verdict => { const b = $('#askBtn'); if (b) b.addEventListener('click', () => openTutor('chk:' + s.sid + ':' + typed, ctx + (verdict ? '\n' + verdict : ''), summary)); };
   if (forms.includes(sameText(typed))) { box.innerHTML = '<p class="good">✓ Ta réponse correspond à une formulation courante.</p>' + askBtn; wireAsk('Verdict : correct (formulation courante).'); return; }
@@ -555,7 +1141,7 @@ Réponse de l’apprenant : « ${typed} »`;
     try {
       const r = await aiJSON(`Exercice de traduction. Phrase française : « ${s.fr} ». Réponse attendue : « ${s.id} »${(s.alternatives || []).length ? ` (variantes acceptées : ${s.alternatives.map(a => '« ' + a.id + ' »').join(', ')})` : ''}.
 Réponse de l’apprenant : « ${typed} ».
-- statut : « correct » si sa réponse est correcte et naturelle (même si elle diffère de la réponse attendue), « acceptable » si elle est compréhensible et correcte mais peu naturelle ou un peu trop formelle, « incorrect » si elle contient des fautes ou change le sens.
+- statut : « correct » si sa réponse est correcte et naturelle (même si elle diffère de la réponse attendue), « acceptable » si elle est compréhensible et correcte mais peu naturelle ou un peu trop formelle, « incorrect » si elle contient des fautes ou change le sens. ${STRICT_TXT[lvl().strict]}
 - commentaire : 1 ou 2 phrases en français, au tutoiement, concrètes et encourageantes.
 - corrige : sa réponse corrigée en gardant ses mots au maximum (vide si correct).`, CHECK_SCHEMA, true);
       if (!box.isConnected) return;
@@ -727,7 +1313,7 @@ async function aiCall(model, prompt, schema, system) {
     const gc = { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.9 };
     if (vars[i]) gc.thinkingConfig = vars[i];
     try {
-      const j = await gemini(model, { systemInstruction: { parts: [{ text: system || SYSTEM }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: gc });
+      const j = await gemini(model, { systemInstruction: { parts: [{ text: (system || systemText()) + (system ? langOverride() : '') }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: gc });
       if ((st.settings.thinkVariant[model] || 0) !== i) { st.settings.thinkVariant[model] = i; saveSettings(); }
       return j;
     } catch (e) {
@@ -1143,7 +1729,7 @@ function prefetchWords(text) {
   const now = Date.now(); prefetchLog = prefetchLog.filter(x => now - x < 60000);
   if (prefetchLog.length >= 3) return;
   const forms = [...new Set(String(text).match(/[\p{L}\d'’-]*[\p{L}\d]/gu) || [])]
-    .filter(w => { const k = norm(w); return k && !/^\d+$/.test(k) && !st.dict.has(k) && !wordInflight.has(k); }).slice(0, 12);
+    .filter(w => { const k = norm(w); return k && !/^\d+$/.test(k) && !st.dict.has(dk(k)) && !wordInflight.has(dk(k)); }).slice(0, 12);
   if (!forms.length) return;
   prefetchLog.push(now);
   const p = aiJSON(`Phrase : « ${text} ».
@@ -1157,26 +1743,26 @@ Pour chacun de ces mots, tels qu’ils apparaissent dans la phrase : ${forms.map
 - exemple_id : une autre phrase simple et naturelle dans le registre cible.
 - exemple_fr : sa traduction.`, BATCH_SCHEMA, true, undefined, { bg: true }).then(r => {
     (r.entrees || []).forEach(x => {
-      const { forme, ...e } = x, k = norm(forme || x.mot); if (!k) return;
+      const { forme, ...e } = x, k = dk(norm(forme || x.mot)); if (k === dk('')) return;
       const rec = { key: k, ...e, at: 0, upd: Date.now() };
       if (!st.dict.has(k)) { st.dict.set(k, rec); DB.put('dict', rec).catch(() => {}); }
-      const k2 = norm(e.mot); if (k2 && !st.dict.has(k2)) st.dict.set(k2, { ...rec, key: k2 });
+      const k2 = dk(norm(e.mot)); if (k2 !== dk('') && !st.dict.has(k2)) st.dict.set(k2, { ...rec, key: k2 });
     });
     scheduleSync();
-  }).catch(() => {}).finally(() => forms.forEach(f => wordInflight.delete(norm(f))));
-  forms.forEach(f => wordInflight.set(norm(f), p));
+  }).catch(() => {}).finally(() => forms.forEach(f => wordInflight.delete(dk(norm(f)))));
+  forms.forEach(f => wordInflight.set(dk(norm(f)), p));
 }
 async function singleLookup(q, ctx, key) {
   const r = await aiJSON(dictPrompt(q, ctx), DICT_SCHEMA, true);
   const e = { key, ...r, at: Date.now(), upd: Date.now() }; scheduleSync();
   st.dict.set(key, e);
-  const k2 = norm(r.mot);
-  if (k2 && k2 !== key && !st.dict.has(k2)) st.dict.set(k2, { ...e, key: k2 });
+  const k2 = dk(norm(r.mot));
+  if (k2 !== dk('') && k2 !== key && !st.dict.has(k2)) st.dict.set(k2, { ...e, key: k2 });
   DB.put('dict', e).catch(() => {});
   return e;
 }
 async function lookup(q, ctx) {
-  const key = norm(q) || q.toLowerCase().trim();
+  const key = dk(norm(q) || q.toLowerCase().trim());
   let e = st.dict.get(key);
   if (!e) {
     // Une préparation groupée est en cours : on lui laisse un court instant, puis on lance aussi une recherche directe
@@ -1195,7 +1781,7 @@ async function lookup(q, ctx) {
 function entryHTML(e) {
   const root = e.kata_dasar && norm(e.kata_dasar) !== norm(e.mot)
     ? `<p class="gram">Racine : <button class="root" data-root="${esc(e.kata_dasar)}">${esc(e.kata_dasar)}</button></p>` : '';
-  return `<p class="lemma" lang="id">${esc(e.mot)} <button class="say" data-say-word="${esc(e.mot)}">▶ Écouter</button></p>
+  return `<p class="lemma"><span lang="id">${esc(e.mot)}</span> <button class="say" data-say-word="${esc(e.mot)}">▶ Écouter</button></p>
     <p class="gram">${esc(e.nature)}</p>${root}
     <ol class="senses">${(e.traductions || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol>
     <p>${esc(e.explication)}</p>
@@ -1253,7 +1839,7 @@ function openDict() {
 function wireDict() {
   const res = $('#dictRes');
   $('#dictForm').addEventListener('submit', ev => { ev.preventDefault(); const q = $('#dictQ').value.trim(); if (q) { showEntry(res, q); } });
-  const seen = new Set(), hist = [...st.dict.values()].filter(e => e.at).sort((a, b) => b.at - a.at).filter(e => { const k = norm(e.mot); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 60);
+  const seen = new Set(), hist = [...st.dict.values()].filter(e => e.at && dictOfLang(e)).sort((a, b) => b.at - a.at).filter(e => { const k = norm(e.mot); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 60);
   $('#dictHist').innerHTML = hist.length ? hist.map(e => `<li><button data-k="${esc(e.key)}" lang="id">${esc(e.mot)}</button></li>`).join('') : '<li class="note">Les mots que tu consultes apparaîtront ici, et resteront disponibles hors ligne.</li>';
   $('#dictHist').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     const e = st.dict.get(b.dataset.k); if (e) { res.innerHTML = entryHTML(e); wireEntry(res, e); res.scrollIntoView({ block: 'start' }); }
@@ -1264,8 +1850,8 @@ function wireDict() {
 /* ================= Question au prof ================= */
 const TUTOR_SCHEMA = { type: 'OBJECT', properties: { reponse: { type: 'STRING' },
   exemples: { type: 'ARRAY', items: { type: 'OBJECT', properties: { id: { type: 'STRING' }, fr: { type: 'STRING' } }, required: ['id', 'fr'] } } }, required: ['reponse', 'exemples'] };
-const TUTOR_SYSTEM = `Tu es un professeur d’indonésien natif, patient et clair, qui répond aux questions d’un francophone de niveau intermédiaire (A2-B1) à propos d’un exercice ou d’une correction.
-${REGISTER}
+const tutorSystem = () => `Tu es un professeur d’indonésien natif, patient et clair, qui répond aux questions d’un francophone de niveau ${LEVEL_TXT[lvl().level]} à propos d’un exercice ou d’une correction.
+${register()}
 - reponse : ta réponse en français, au tutoiement, directe et concrète (2 à 6 phrases). Mets les mots indonésiens entre « ». Si l’apprenant conteste une correction et qu’il a raison, dis-le franchement.
 - exemples : 0 à 3 phrases indonésiennes courtes, dans le registre cible, qui illustrent ta réponse, avec leur traduction (liste vide si ce n’est pas utile).
 Réponds uniquement avec le JSON demandé.`;
@@ -1277,7 +1863,7 @@ function openTutor(key, ctx, summary, chips) {
   showSheet('Question au prof', () => { currentTutor = th; renderTutor(th, true); });
 }
 function renderTutor(th, focus) {
-  if (currentTutor !== th || $('#sheet').hidden || $('#sheetTitle').textContent !== 'Question au prof') return;
+  if (currentTutor !== th || $('#sheet').hidden || !sheetCur || sheetCur.title !== 'Question au prof') return;
   const body = $('#sheetBody'), old = $('#tInput'), draft = old ? old.value : '';
   const chips = th.chips || ['Pourquoi ?', 'Donne-moi d’autres exemples', 'Ma réponse est-elle vraiment fausse ?'];
   body.innerHTML = `<div class="tctx">${th.summary}</div>
@@ -1313,7 +1899,7 @@ async function runTutor(th) {
   th.waiting = true; th.error = null; renderTutor(th);
   const hist = th.msgs.slice(-12).map(m => m.role === 'me' ? `Apprenant : ${m.text}` : `Prof : ${m.text}${m.ex && m.ex.length ? ' (exemples : ' + m.ex.map(e => e.id).join(' / ') + ')' : ''}`).join('\n');
   try {
-    const r = await aiJSON(`Contexte :\n${th.ctx}\n\nÉchange jusqu’ici :\n${hist}\n\nRéponds à la dernière question de l’apprenant.`, TUTOR_SCHEMA, true, TUTOR_SYSTEM);
+    const r = await aiJSON(`Contexte :\n${th.ctx}\n\nÉchange jusqu’ici :\n${hist}\n\nRéponds à la dernière question de l’apprenant.`, TUTOR_SCHEMA, true, tutorSystem());
     th.msgs.push({ role: 'prof', text: r.reponse, ex: (r.exemples || []).filter(e => e.id).slice(0, 3) });
     (r.exemples || []).slice(0, 3).forEach(e => prefetch(e.id));
   } catch (e) { th.error = errMsg(e); }
@@ -1331,7 +1917,7 @@ function wordsOfPeriod(from, to) {
     const e = map.get(k);
     if (e) { e.src.add(src); if (!e.fr) e.fr = fr; } else map.set(k, { k, w, fr, src: new Set([src]), t });
   };
-  st.dict.forEach(e => { if (e.at >= from && e.at < to && e.mot) add(e.mot, (e.traductions || []).slice(0, 2).join(', '), 'consulté', e.at); });
+  st.dict.forEach(e => { if (dictOfLang(e) && e.at >= from && e.at < to && e.mot) add(e.mot, (e.traductions || []).slice(0, 2).join(', '), 'consulté', e.at); });
   st.sentences.forEach(x => { if (x.kind === 'mot' && x.created >= from && x.created < to) add(x.id, (x.trads && x.trads.length ? x.trads : [x.fr]).slice(0, 2).join(', '), 'ajouté aux révisions', x.created); });
   st.cards.forEach(c => {
     if (!c.last || c.last < from || c.last >= to) return;
@@ -1468,7 +2054,7 @@ function openWordItem(sid) {
   });
 }
 function openAddConsulted() {
-  const items = [...st.dict.values()].filter(e => e.at && e.mot && !wordItem(e.mot)).sort((a, b) => b.at - a.at);
+  const items = [...st.dict.values()].filter(e => e.at && e.mot && dictOfLang(e) && !wordItem(e.mot)).sort((a, b) => b.at - a.at);
   const seenW = new Set(), list = items.filter(e => { const k = sameText(e.mot); if (seenW.has(k)) return false; seenW.add(k); return true; }).slice(0, 80);
   openSheet('Mots consultés', list.length ? `<p class="note">Coche les mots que tu veux apprendre.</p>
     <ul class="plist preview">${list.map((e, i) => `<li><input type="checkbox" id="cw${i}" checked><label for="cw${i}" style="margin:0;font-weight:400"><b lang="id">${esc(e.mot)}</b> <span class="fr">${esc((e.traductions || []).slice(0, 2).join(', '))}</span></label></li>`).join('')}</ul>
@@ -1573,11 +2159,11 @@ setInterval(() => {
 const saveChat = () => DB.put('meta', { k: 'chat', v: chat }).catch(() => {});
 function chatSystem(c) {
   return `Tu joues ${c.name}, ${c.g === 'f' ? 'une Indonésienne' : 'un Indonésien'} d’une trentaine d’années, ${c.g === 'f' ? 'amie' : 'ami'} de l’apprenant : un francophone de Belgique, de niveau intermédiaire (A2-B1), qui apprend l’indonésien. Vous discutez par écrit.
-${REGISTER}
-Ta réplique (reponse_id) : 1 à 3 phrases courtes, uniquement en indonésien, naturelles, chaleureuses et un peu taquines. Fais avancer la conversation et pose souvent une question. Reste dans le scénario. N’écris jamais de français, de traduction ni de correction dans ta réplique. Adapte ton vocabulaire au niveau de l’apprenant.
+${register()}
+Ta réplique (reponse_id) : ${REPLY_TXT[lvl().reply]}, uniquement en indonésien, naturelles, chaleureuses et un peu taquines. Fais avancer la conversation et pose souvent une question. Reste dans le scénario. N’écris jamais de français, de traduction ni de correction dans ta réplique. Adapte ton vocabulaire au niveau de l’apprenant.
 reponse_fr : traduction française fidèle de ta réplique.
 correction, sur le dernier message de l’apprenant :
-- statut : « parfait » s’il est correct et naturel ; « a_corriger » s’il contient des fautes (grammaire, vocabulaire, orthographe) ; « peu_naturel » s’il est correct mais qu’un Indonésien ne le dirait pas ainsi ; « francais » s’il est écrit, même en partie, en français.
+- statut : « parfait » s’il est correct et naturel ; « a_corriger » s’il contient des fautes (grammaire, vocabulaire, orthographe) ; « peu_naturel » s’il est correct mais qu’un Indonésien ne le dirait pas ainsi ; « francais » s’il est écrit, même en partie, en français. ${STRICT_TXT[lvl().strict]}
 - corrige : son message corrigé en restant au plus près de ses mots (vide si « parfait » ou « francais »).
 - explication : 1 ou 2 phrases en français, au tutoiement, qui expliquent concrètement les fautes ou le manque de naturel (vide si « parfait »).
 - naturel : comment un Indonésien le dirait naturellement dans ce registre (pour « francais » : la traduction indonésienne de ce qu’il voulait dire).
@@ -1691,7 +2277,7 @@ async function chatClick(e) {
       `Conversation écrite avec ${chat.name} (scénario : ${chat.scenario}).
 Message de l’apprenant : « ${m.text} »
 Correction donnée : statut ${c.statut}${c.corrige ? `, version corrigée « ${c.corrige} »` : ''}${c.explication ? `, explication : ${c.explication}` : ''}${c.naturel ? `, version naturelle « ${c.naturel} » (${c.naturel_fr})` : ''}`,
-      `<p lang="id">Ton message : ${esc(m.text)}</p>${c.corrige ? `<p lang="id">Corrigé : ${esc(c.corrige)}</p>` : ''}${c.naturel ? `<p lang="id">Plus naturel : ${esc(c.naturel)}</p>` : ''}`);
+      `<p>Ton message : <span lang="id">${esc(m.text)}</span></p>${c.corrige ? `<p>Corrigé : <span lang="id">${esc(c.corrige)}</span></p>` : ''}${c.naturel ? `<p>Plus naturel : <span lang="id">${esc(c.naturel)}</span></p>` : ''}`);
   }
   if (act === 'retry') return replyChat();
   if (act === 'play') return speak(m.id, 'phrase', b, chat.voice);
@@ -1740,14 +2326,14 @@ function followOral(force) {
 function liveSystem() {
   const p = live.persona, slow = (+st.settings.speed || 1) < 1;
   return `Tu es ${p.name}, ${p.g === 'f' ? 'une Indonésienne' : 'un Indonésien'} d’une trentaine d’années, ${p.g === 'f' ? 'amie' : 'ami'} de l’apprenant : un francophone de Belgique, de niveau intermédiaire (A2-B1), qui apprend l’indonésien. Vous parlez à voix haute, en temps réel.
-${REGISTER}
+${register()}
 Règles pour l’oral :
 - Parle uniquement en indonésien, avec un accent et une intonation naturels d’Indonésie, sur un ton chaleureux et un peu taquin.
-- Répliques courtes : 1 ou 2 phrases, puis laisse-lui la parole. Pose souvent une question.
+- Répliques : ${REPLY_TXT[lvl().reply]}, puis laisse-lui la parole. Pose souvent une question.
 - Parle ${slow ? 'un peu lentement et très clairement' : 'à un rythme naturel, en articulant bien'}.
 - Ne corrige pas ses fautes pendant la conversation : un bilan est fait après. Tu peux simplement reprendre la bonne formulation dans ta réponse, naturellement.
 - S’il parle français ou semble bloqué, propose-lui une phrase indonésienne simple qu’il pourrait dire, puis continue.
-Scénario : ${live.scenario}.`;
+Scénario : ${live.scenario}.${langOverride()}`;
 }
 function liveSetup(v) {
   const voice = live.persona.voice, sys = { parts: [{ text: liveSystem() }] };
@@ -1983,7 +2569,7 @@ function renderOralLog() {
   } else rv.innerHTML = '<button class="btn primary" data-o="review">Voir les corrections de ce que j’ai dit</button>';
 }
 function renderOral() {
-  if (!$('#oralScenario').options.length) $('#oralScenario').innerHTML = SCENARIOS.map(t => `<option>${esc(t)}</option>`).join('');
+  if (!$('#oralScenario').options.length) $('#oralScenario').innerHTML = SCENARIOS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
   renderOralStatus(); renderOralLog();
 }
 async function oralReview() {
@@ -2171,8 +2757,70 @@ function renderSyncStatus(msg) {
   if (!st.settings.ghToken) { el.textContent = 'Synchronisation désactivée.'; el.className = 'note'; return; }
   if (syncErr) { el.textContent = syncErr; el.className = 'note err'; return; }
   const t = st.settings.lastSync;
-  el.textContent = t ? `Synchronisé ${new Date(t).toLocaleString('fr-BE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.` : 'En attente de la première synchronisation.';
+  el.textContent = t ? `Synchronisé ${new Date(t).toLocaleString(LOCALE(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.` : 'En attente de la première synchronisation.';
   el.className = 'note';
+}
+
+/* ================= Bienvenue : langue et clé API ================= */
+function openWelcome() {
+  openSheet('Bienvenue', `<p>Sedikit-sedikit t’aide à apprendre l’indonésien de tous les jours : révisions espacées, dictionnaire, conversations écrites et orales.</p>
+    <p class="lab">Langue de l’interface</p>
+    <div class="seg" id="wLang" data-noi18n role="group" aria-label="Langue"><button data-lang="fr" aria-pressed="${LANG === 'fr'}">Français</button><button data-lang="en" aria-pressed="${LANG === 'en'}">English</button></div>
+    <h3>Obtenir ta clé Gemini (gratuite, environ 3 minutes)</h3>
+    <ol class="steps">
+      <li>Ouvre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> et connecte-toi avec ton compte Google.</li>
+      <li>Touche « Create API key » (« Créer une clé API »), puis choisis un projet ou laisse Google en créer un.</li>
+      <li>Copie la clé : elle commence par « AIza ».</li>
+      <li>Colle-la ci-dessous, puis touche « Vérifier ».</li>
+    </ol>
+    <div class="row"><input type="password" id="wKey" autocomplete="off" placeholder="AIza…"><button class="btn primary" id="wCheck">Vérifier</button></div>
+    <p class="note" id="wStatus">La clé reste sur cet appareil et n’est envoyée qu’à Google. Le niveau gratuit suffit pour un usage personnel ; Google peut toutefois utiliser ces échanges pour améliorer ses produits.</p>
+    <div class="row" style="margin-top:.6rem"><button class="btn" id="wLater">Plus tard</button></div>`, body => {
+    body.querySelectorAll('#wLang button').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang, true)));
+    body.querySelector('#wLater').addEventListener('click', () => { st.settings.welcomed = true; saveSettings(); closeSheet(); });
+    body.querySelector('#wCheck').addEventListener('click', async e => {
+      const k = body.querySelector('#wKey').value.trim(), out = body.querySelector('#wStatus'), b = e.currentTarget;
+      if (!k) { out.textContent = 'Colle d’abord ta clé API.'; out.className = 'note err'; return; }
+      st.settings.apiKey = k; saveSettings(); b.disabled = true; out.textContent = 'Vérification…'; out.className = 'note';
+      try {
+        await detectModels(false);
+        st.settings.welcomed = true; saveSettings(); renderSettings();
+        out.textContent = 'Clé valide. Tout est prêt !'; out.className = 'note good';
+        setTimeout(closeSheet, 1200);
+      } catch (err) { out.textContent = errMsg(err); out.className = 'note err'; }
+      finally { b.disabled = false; }
+    });
+  });
+}
+function setLang(l, reopenWelcome) {
+  if (l === LANG) return;
+  st.settings.lang = l;
+  if (reopenWelcome) st.settings.welcomed = false;
+  Promise.resolve(saveSettings()).then(() => location.reload());
+}
+// ----- Réglages de niveau -----
+const LVL_OPTS = {
+  level: { label: 'Niveau', opts: [['A2', 'A2 · faux débutant'], ['B1', 'B1 · intermédiaire'], ['B2', 'B2 · avancé']] },
+  register: { label: 'Registre', opts: [['soigne', 'Soigné'], ['courant', 'Courant'], ['familier', 'Familier']] },
+  length: { label: 'Longueur des phrases', opts: [['short', 'Courtes'], ['medium', 'Moyennes'], ['long', 'Longues']] },
+  vocab: { label: 'Vocabulaire', opts: [['tres', 'Très courant'], ['courant', 'Courant'], ['riche', 'Riche']] },
+  strict: { label: 'Exigence des corrections', opts: [['indulgent', 'Indulgente'], ['normal', 'Normale'], ['strict', 'Stricte']] },
+  grammar: { label: 'Grammaire', opts: [['simple', 'Simple'], ['inter', 'Intermédiaire'], ['avance', 'Avancée']], more: true },
+  reply: { label: 'Longueur des répliques en conversation', opts: [['short', 'Courtes'], ['normal', 'Normales'], ['free', 'Libres']], more: true }
+};
+function renderLevel() {
+  const L = lvl(), box = $('#lvlBox'); if (!box) return;
+  const grp = k => { const g = LVL_OPTS[k]; return `<div class="revgroup"><p class="revlab">${g.label}</p><div class="revseg" role="group" aria-label="${esc(g.label)}">
+    ${g.opts.map(([v, l]) => `<button data-lk="${k}" data-lv="${v}" aria-pressed="${L[k] === v}">${esc(l)}</button>`).join('')}</div></div>`; };
+  const keys = Object.keys(LVL_OPTS);
+  box.innerHTML = `<div class="revctl">${keys.filter(k => !LVL_OPTS[k].more).map(grp).join('')}</div>
+    <details class="lvlmore"><summary>Plus de réglages</summary><div class="revctl">${keys.filter(k => LVL_OPTS[k].more).map(grp).join('')}</div></details>
+    <p class="note">Ces réglages s’appliquent au contenu créé ensuite : nouvelles phrases, dictionnaire, chat, prof et vérifications. Choisir un niveau règle aussi la longueur, le vocabulaire, la grammaire, l’exigence et les répliques ; le registre reste à part.</p>`;
+}
+function setLevel(k, v) {
+  const L = lvl();
+  const next = k === 'level' ? { ...L, level: v, ...LEVEL_PRESETS[v] } : { ...L, [k]: v };
+  st.settings.lvl = next; saveSettings(); renderLevel();
 }
 
 /* ================= Réglages ================= */
@@ -2201,6 +2849,8 @@ function renderSettings() {
   $('#ghToken').value = st.settings.ghToken; renderSyncStatus();
   $('#themeSel').value = st.settings.theme || 'light';
   $('#techHint').hidden = !!st.settings.apiKey;
+  renderLevel();
+  document.querySelectorAll('#langSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
   renderPalettes();
   showBrowserRate();
   $('#cloudKey').value = st.settings.cloudKey;
@@ -2313,6 +2963,9 @@ function go(v) {
 function bindUI() {
   document.querySelectorAll('.tabgrid button').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
   on('#openSet', 'click', () => go('set'));
+  on('#lvlBox', 'click', e => { const b = e.target.closest('[data-lk]'); if (b) setLevel(b.dataset.lk, b.dataset.lv); });
+  document.querySelectorAll('#langSeg button').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
+  on('#keyGuide', 'click', e => { e.preventDefault(); openWelcome(); });
   document.querySelectorAll('#setSeg button').forEach(b => b.addEventListener('click', () => setSetMode(b.dataset.s)));
   on('#palettes', 'click', e => {
     const b = e.target.closest('[data-pal]'); if (!b) return;
@@ -2332,12 +2985,12 @@ function bindUI() {
   on('#sheetBack', 'click', sheetGoBack);
   on('#sheet', 'click', e => { if (e.target.id === 'sheet') closeSheet(); });
 
-  $('#theme').innerHTML = THEMES.map(t => `<option>${esc(t)}</option>`).join('');
+  $('#theme').innerHTML = THEMES.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
   on('#genBtn', 'click', e => {
     const theme = $('#theme').value;
     const known = [...st.sentences.values()].filter(x => x.kind !== 'mot').slice(-80).map(x => x.id).join(' | ');
     addJob('gen', `5 phrases : ${theme}`, `Génère 5 nouvelles phrases ${theme === 'Thème libre' ? 'sur des situations variées de la vie en Indonésie' : `sur le thème « ${theme} »`}.
-Varie les structures : questions, négation (nggak, belum, jangan), aspect (udah, lagi, baru, mau), passif en di-, verbes en me-/ber-, suffixes -nya, -in ou -kan quand c’est naturel.
+${GRAMMAR_TXT[lvl().grammar]}
 - id : la phrase en indonésien, dans le registre cible.
 - fr : sa traduction française naturelle, avec tutoiement.
 - contexte : la situation et le ton en quelques mots (ex. : « Au warung, pressé »).
@@ -2358,7 +3011,7 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
     toast('Demande envoyée. La carte sera ajoutée à tes révisions dès qu’elle sera prête.');
   });
   on('#jobs', 'click', jobsClick);
-  $('#scenario').innerHTML = SCENARIOS.map(t => `<option>${esc(t)}</option>`).join('');
+  $('#scenario').innerHTML = SCENARIOS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
   on('#newChat', 'click', () => {
     if (chat && chat.msgs.length > 1 && !confirm('Commencer une nouvelle conversation ? L’actuelle sera effacée.')) return;
     newChat();
