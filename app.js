@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-const APP_VERSION = 'Version 17, 9 décembre 2026';
+const APP_VERSION = 'Version 20, 9 décembre 2026';
 
 /* ================= Constantes ================= */
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
@@ -16,7 +16,7 @@ const STYLE = {
 };
 const AUDIO_VERSION = 2;
 const SAMPLE = 'Halo! Kamu lagi ngapain? Yuk, kita ngobrol sebentar.';
-const DEFAULTS = { mdMode: 'visible', revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
+const DEFAULTS = { palette: 'bleu', mdFilter: 'all', mdMode: 'visible', revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
 const THEMES = ['Vie quotidienne', 'Au warung et au restaurant', 'Transports (ojek, Grab, train)', 'Entre amis', 'Au travail, entre collègues',
   'Voyage et hôtel', 'Famille et voisins', 'Courses et marché', 'Santé et pharmacie', 'Sentiments et réactions', 'Météo et nature', 'Thème libre'];
 
@@ -235,6 +235,7 @@ async function init() {
   const metas = await DB.all('meta');
   metas.forEach(m => { if (m.k === 'settings') Object.assign(st.settings, m.v); if (m.k === 'daily') st.daily = m.v; });
   document.documentElement.dataset.theme = st.settings.theme || 'light';
+  document.documentElement.dataset.palette = st.settings.palette || 'bleu';
   st.settings.thinkVariant = st.settings.thinkVariant || {}; st.settings.ttsVariant = st.settings.ttsVariant || {}; st.settings.quotaHit = st.settings.quotaHit || {};
   (await DB.all('sentences')).forEach(s => st.sentences.set(s.sid, s));
   (await DB.all('cards')).forEach(c => st.cards.set(c.cid, c));
@@ -248,6 +249,7 @@ async function init() {
   fix.forEach(x => { x.alternatives = seedAlts(x.id); });
   if (fix.length) await DB.putMany('sentences', fix);
   if (!st.settings.revTypes) { st.settings.revTypes = { prod: true, lect: true, ecoute: st.settings.listening !== false, wlect: true, wprod: true }; saveSettings(); }
+  if (!st.settings.rev) { st.settings.rev = revFromTypes(st.settings.revTypes); st.settings.revTypes = revTypesFrom(st.settings.rev); saveSettings(); }
   const lects = [...st.sentences.values()].filter(x => x.kind !== 'mot' && !st.cards.has(x.sid + ':lect'))
     .map(x => ({ cid: x.sid + ':lect', sid: x.sid, type: 'lect', state: 'new', due: 0, S: 0, D: 0, last: 0, reps: 0, lapses: 0, created: x.created || 0, upd: x.created || 0 }));
   lects.forEach(c => st.cards.set(c.cid, c)); if (lects.length) await DB.putMany('cards', lects);
@@ -375,10 +377,31 @@ function updateBadge() {
   $('#badge').textContent = due + nw ? String(due + nw) : '';
   $('#counts').innerHTML = `<span><b>${due}</b>à revoir</span><span><b>${nw}</b>nouvelles</span>`;
 }
+// Trois choix indépendants : contenu, sens de traduction, écoute
+const REV_OPTS = {
+  content: { label: 'Contenu', opts: [['phr', 'Phrases'], ['mot', 'Mots'], ['both', 'Les deux']] },
+  dir: { label: 'Sens', opts: [['fr-id', 'FR → ID'], ['id-fr', 'ID → FR'], ['both', 'Les deux']] },
+  listen: { label: 'Écoute des phrases, sans le texte', opts: [['off', 'Non'], ['on', 'Avec'], ['only', 'Seulement']] }
+};
+function revTypesFrom(r) {
+  const phr = r.content !== 'mot', mot = r.content !== 'phr', fi = r.dir !== 'id-fr', if_ = r.dir !== 'fr-id', only = r.listen === 'only';
+  return { prod: phr && fi && !only, lect: phr && if_ && !only, ecoute: phr && r.listen !== 'off', wprod: mot && fi && !only, wlect: mot && if_ && !only };
+}
+function revFromTypes(t) {
+  const phr = t.prod || t.lect || t.ecoute, mot = t.wprod || t.wlect, fi = t.prod || t.wprod, if_ = t.lect || t.wlect;
+  return { content: phr && mot ? 'both' : mot ? 'mot' : 'phr', dir: fi && if_ ? 'both' : if_ ? 'id-fr' : 'fr-id',
+    listen: t.ecoute ? (fi || if_ ? 'on' : 'only') : 'off' };
+}
 function renderRevFilter() {
-  const on = Object.keys(TYPE_LABEL).filter(typeOn);
-  $('#revSummary').textContent = on.length === 5 ? 'tout' : on.map(t => TYPE_LABEL[t]).join(', ');
-  $('#revTypes').innerHTML = Object.entries(TYPE_LABEL).map(([t, l]) => `<button data-t="${t}" aria-pressed="${typeOn(t)}">${esc(l)}</button>`).join('');
+  const r = st.settings.rev;
+  const summary = [{ phr: 'Phrases', mot: 'Mots', both: 'Phrases et mots' }[r.content],
+    r.listen === 'only' ? 'écoute seulement' : { 'fr-id': 'FR → ID', 'id-fr': 'ID → FR', both: 'dans les deux sens' }[r.dir] + (r.listen === 'on' && r.content !== 'mot' ? ', avec écoute' : '')];
+  $('#revSummary').textContent = summary.join(', ');
+  $('#revCtl').innerHTML = Object.entries(REV_OPTS).map(([k, g]) => {
+    const off = (k === 'listen' && r.content === 'mot') || (k === 'dir' && r.listen === 'only');
+    return `<div class="revgroup${off ? ' off' : ''}"><p class="revlab">${g.label}</p><div class="revseg" role="group" aria-label="${esc(g.label)}">
+      ${g.opts.map(([v, l]) => `<button data-g="${k}" data-v="${v}" aria-pressed="${r[k] === v}" ${off ? 'disabled' : ''}>${esc(l)}</button>`).join('')}</div></div>`;
+  }).join('');
 }
 
 /* ================= Affichage des cartes ================= */
@@ -1202,6 +1225,7 @@ function wordsOfPeriod(from, to) {
     if (e) { e.src.add(src); if (!e.fr) e.fr = fr; } else map.set(k, { k, w, fr, src: new Set([src]), t });
   };
   st.dict.forEach(e => { if (e.at >= from && e.at < to && e.mot) add(e.mot, (e.traductions || []).slice(0, 2).join(', '), 'consulté', e.at); });
+  st.sentences.forEach(x => { if (x.kind === 'mot' && x.created >= from && x.created < to) add(x.id, (x.trads && x.trads.length ? x.trads : [x.fr]).slice(0, 2).join(', '), 'ajouté aux révisions', x.created); });
   st.cards.forEach(c => {
     if (!c.last || c.last < from || c.last >= to) return;
     const x = st.sentences.get(c.sid); if (!x) return;
@@ -1221,10 +1245,14 @@ function openDayWords() {
   showSheet('Mots du jour', renderDayWords);
 }
 function renderDayWords(body) {
-  const list = wordsOfPeriod(...periodRange(md.period));
+  const mine = st.settings.mdFilter === 'mine';
+  const learning = new Set([...st.sentences.values()].filter(x => x.kind === 'mot').map(x => norm(x.id)));
+  const list = wordsOfPeriod(...periodRange(md.period)).filter(r => !mine || learning.has(r.k));
   const vis = r => md.all ? !md.shown.has(r.k) : md.shown.has(r.k); // en mode visible, « shown » sert à masquer une ligne
   body.innerHTML = `<div class="seg" id="mdPeriod" role="group" aria-label="Période">
       ${[['today', 'Aujourd’hui'], ['yest', 'Hier'], ['week', '7 jours']].map(([k, l]) => `<button data-p="${k}" aria-pressed="${md.period === k}">${l}</button>`).join('')}</div>
+    <div class="seg mdfilter" id="mdFilter" role="group" aria-label="Quels mots">
+      <button data-f="all" aria-pressed="${!mine}">Tous les mots vus</button><button data-f="mine" aria-pressed="${mine}">Mes mots à réviser</button></div>
     <div class="mdtools"><span class="note">${list.length} mot${list.length > 1 ? 's' : ''}</span>
       ${list.length ? `<button class="btn" id="mdAll">${md.all ? 'Tout masquer' : 'Tout afficher'}</button>` : ''}</div>
     ${list.length ? `<table class="mdtable"><thead><tr><th scope="col">Indonésien</th><th scope="col">Français</th></tr></thead><tbody>
@@ -1234,7 +1262,9 @@ function renderDayWords(body) {
         <td>${vis(r) ? `<button class="mdfr" data-k="${esc(r.k)}" title="Masquer">${esc(r.fr)}</button>`
           : `<button class="eye" data-k="${esc(r.k)}" aria-label="Afficher la traduction de ${esc(r.w)}">${EYE}</button>`}</td></tr>`).join('')}
       </tbody></table>`
+    : mine ? `<p class="note">Aucun de tes mots à réviser pour cette période. Ajoute des mots depuis le dictionnaire avec « Apprendre ce mot ».</p>`
     : `<p class="note">Aucun mot pour cette période. Les mots apparaissent ici quand tu les consultes dans le dictionnaire, quand tu révises tes mots, ou quand tu révises une phrase qui a des mots-clés.</p>`}`;
+  body.querySelectorAll('#mdFilter button').forEach(b => b.addEventListener('click', () => { st.settings.mdFilter = b.dataset.f; saveSettings(); md.shown = new Set(); renderDayWords(body); }));
   body.querySelectorAll('#mdPeriod button').forEach(b => b.addEventListener('click', () => { md.period = b.dataset.p; md.shown = new Set(); renderDayWords(body); }));
   const all = body.querySelector('#mdAll'); if (all) all.addEventListener('click', () => { md.all = !md.all; md.shown = new Set(); renderDayWords(body); });
   body.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => {
@@ -1580,10 +1610,16 @@ function setChatMode(mode) {
   updateOralBar();
 }
 // Barre fixe en bas de l’écran pendant une conversation orale
+// Commandes « couper le micro » et « arrêter » sous la dernière phrase de la conversation
 function updateOralBar() {
-  const show = live.state !== 'idle' && $('#view-chat').classList.contains('active') && st.settings.chatMode === 'oral';
-  $('#oralBar').hidden = !show;
-  document.body.classList.toggle('with-oralbar', show);
+  const ctl = $('#oralCtl'); if (!ctl) return;
+  ctl.hidden = live.state === 'idle';
+}
+let oralLines = 0;
+function followOral(force) {
+  if (!$('#view-chat').classList.contains('active') || st.settings.chatMode !== 'oral' || live.state === 'idle') return;
+  const nearBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 260;
+  if (force || nearBottom) window.scrollTo({ top: document.documentElement.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 function liveSystem() {
   const p = live.persona, slow = (+st.settings.speed || 1) < 1;
@@ -1797,13 +1833,18 @@ function renderOralStatus() {
   mic.setAttribute('aria-label', live.state === 'idle' ? 'Commencer la conversation orale' : 'Terminer la conversation');
   $('#micLabel').textContent = live.state === 'idle' ? 'Commencer' : 'Terminer';
   $('#muteBtn').disabled = !(live.state === 'listening' || live.state === 'speaking');
-  $('#muteBtn').textContent = live.muted ? 'Réactiver mon micro' : 'Couper mon micro';
+  $('#muteBtn').setAttribute('aria-label', live.muted ? 'Réactiver mon micro' : 'Couper mon micro');
+  $('#muteBtn').title = live.muted ? 'Réactiver mon micro' : 'Couper mon micro';
   $('#muteBtn').setAttribute('aria-pressed', String(live.muted));
+  $('#ctlStatus').textContent = txt;
   updateOralBar();
   $('#oralErr').textContent = live.err || '';
 }
 function renderOralLog() {
   const box = $('#oralLog'); if (!box) return;
+  const wasNear = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 260;
+  const grew = live.log.length !== oralLines; oralLines = live.log.length;
+  requestAnimationFrame(() => followOral(grew || wasNear));
   const name = live.persona ? live.persona.name : '';
   box.innerHTML = live.log.map((l, i) => l.role === 'ai'
     ? `<div class="msg ai"><p class="who">${esc(name)}</p><p class="txt" lang="id">${l === live.curAi ? esc(l.text) : sentenceHTML(l.text)}</p>
@@ -2043,6 +2084,7 @@ function renderSettings() {
   $('#headphones').checked = !!st.settings.headphones;
   $('#ghToken').value = st.settings.ghToken; renderSyncStatus();
   $('#themeSel').value = st.settings.theme || 'light';
+  renderPalettes();
   showBrowserRate();
   $('#cloudKey').value = st.settings.cloudKey;
   fillBrowserVoices();
@@ -2073,6 +2115,13 @@ async function speedTest(btn) {
     const li = document.createElement('li'); li.className = 'good'; li.textContent = `Le plus rapide, ${short(best)}, est maintenant utilisé pour le dictionnaire, les vérifications et le prof.`;
     out.appendChild(li);
   }
+}
+const PALETTES = [['bleu', 'Bleu', '#2F5BEA', 'Net et lisible'], ['laut', 'Laut', '#0E8486', 'Bleu-vert lagon'], ['pandan', 'Pandan', '#3A8A4E', 'Vert feuille'],
+  ['batik', 'Batik', '#5146C9', 'Indigo profond'], ['kembang', 'Kembang', '#B8325F', 'Rose hibiscus']];
+function renderPalettes() {
+  const cur = st.settings.palette || 'bleu';
+  $('#palettes').innerHTML = PALETTES.map(([k, n, c, d]) => `<button role="radio" data-pal="${k}" aria-checked="${k === cur}">
+    <span class="sw" style="background:${c}"></span><span><b>${n}</b><small>${d}</small></span></button>`).join('');
 }
 function fillBrowserVoices() {
   const sel = $('#browserVoice'); if (!sel) return;
@@ -2130,6 +2179,7 @@ function go(v) {
   document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + v));
   document.querySelectorAll('.tabgrid button').forEach(b => b.toggleAttribute('aria-current', b.dataset.v === v));
   document.querySelectorAll('.tabgrid button[aria-current]').forEach(b => b.setAttribute('aria-current', 'page'));
+  $('#openSet').setAttribute('aria-pressed', String(v === 'set'));
   updateOralBar();
   if (v === 'set') renderStats();
   if (v === 'phr') renderPhrases();
@@ -2139,6 +2189,11 @@ function go(v) {
 }
 function bindUI() {
   document.querySelectorAll('.tabgrid button').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
+  $('#openSet').addEventListener('click', () => go('set'));
+  $('#palettes').addEventListener('click', e => {
+    const b = e.target.closest('[data-pal]'); if (!b) return;
+    st.settings.palette = b.dataset.pal; document.documentElement.dataset.palette = b.dataset.pal; saveSettings(); renderPalettes();
+  });
   $('#cardArea').addEventListener('click', e => {
     const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
     const ss = e.target.closest('[data-sess]'); if (!ss) return;
@@ -2218,11 +2273,11 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
   $('#mdMode').addEventListener('change', e => { st.settings.mdMode = e.target.value; saveSettings(); });
   $('#openDay').addEventListener('click', openDayWords);
   $('#newWordsPerDay').addEventListener('change', e => { st.settings.newWordsPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newWordsPerDay; saveSettings(); updateBadge(); });
-  $('#revTypes').addEventListener('click', e => {
-    const b = e.target.closest('[data-t]'); if (!b) return;
-    const next = { ...st.settings.revTypes, [b.dataset.t]: !typeOn(b.dataset.t) };
-    if (!Object.values(next).some(Boolean)) { toast('Garde au moins un type de carte.'); return; }
-    st.settings.revTypes = next; saveSettings(); renderRevFilter();
+  $('#revCtl').addEventListener('click', e => {
+    const b = e.target.closest('[data-g]'); if (!b || b.disabled) return;
+    const rev = { ...st.settings.rev, [b.dataset.g]: b.dataset.v };
+    if (rev.content === 'mot' && rev.listen === 'only') rev.listen = 'on';
+    st.settings.rev = rev; st.settings.revTypes = revTypesFrom(rev); saveSettings(); renderRevFilter();
     if (!revealed || (cur && !typeOn(cur.type))) showNext(); else updateBadge();
   });
   document.querySelectorAll('#phrSeg button').forEach(b => b.addEventListener('click', () => setPhrMode(b.dataset.pm)));
