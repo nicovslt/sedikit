@@ -1,7 +1,7 @@
 'use strict';
 (() => {
-const APP_VERSION = 'Version 21, 9 décembre 2026';
-const APP_BUILD = '21';
+const APP_VERSION = 'Version 22, 9 décembre 2026';
+const APP_BUILD = '22';
 
 /* ================= Constantes ================= */
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
@@ -421,6 +421,7 @@ function sentenceHTML(text) {
   }).join(' ') + '</span>';
 }
 function showNext() {
+  stopDictation();
   const area = $('#cardArea');
   cur = pickCard(); revealed = false;
   updateBadge();
@@ -444,7 +445,8 @@ function showNext() {
   }
   const s = st.sentences.get(cur.sid), t = cur.type;
   const answerBox = `<label class="sr" for="answer">Ta réponse</label>
-      <textarea id="answer" rows="2" placeholder="Ta réponse (facultatif)" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>`;
+      <div class="ansrow"><textarea id="answer" rows="2" placeholder="Ta réponse, écrite ou dictée (facultatif)" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+      <button class="dictmic" id="dictBtn" aria-pressed="false" aria-label="Dicter ma réponse" title="Dicter ma réponse"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>`;
   const front = {
     prod: `<p class="task">Dis-le en indonésien</p><p class="big">${esc(s.fr)}</p>${s.contexte ? `<p class="ctx">${esc(s.contexte)}</p>` : ''}${answerBox}`,
     lect: `<p class="task">Traduis en français</p><p class="big" lang="id">${sentenceHTML(s.id)}</p>
@@ -462,12 +464,14 @@ function showNext() {
   const sf = $('#sayFront'); if (sf) sf.addEventListener('click', e => speak(s.id, t === 'wlect' ? 'mot' : 'phrase', e.currentTarget));
   area.querySelectorAll('.front [data-w]').forEach(b => b.addEventListener('click', () => openWord(b.dataset.w, s)));
   $('#reveal').addEventListener('click', reveal);
+  const db = $('#dictBtn'); if (db) db.addEventListener('click', () => startDictation(db, $('#answer')));
   if (t === 'prod') prefetch(s.id);
   if (t === 'wprod') prefetch(s.id);
   if (t === 'lect') prefetchWords(s.id);
 }
 function reveal() {
   if (!cur || revealed) return;
+  stopDictation();
   revealed = true;
   const s = st.sentences.get(cur.sid), t = cur.type;
   const typed = $('#answer') ? $('#answer').value.trim() : '';
@@ -576,6 +580,101 @@ async function rate(g) {
   DB.put('cards', n).catch(() => toast('Impossible d’enregistrer ta progression sur cet appareil.', true));
   stopAudio();
   showNext();
+}
+
+/* ================= Dicter la réponse ================= */
+// Reconnaissance vocale du navigateur (gratuite) si elle existe, sinon enregistrement transcrit par Gemini
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+let dictation = null;
+function stopDictation() { if (dictation && dictation.stop) dictation.stop(); }
+function startDictation(btn, area) {
+  if (!btn || !area) return;
+  if (dictation) { stopDictation(); return; }
+  stopAudio();
+  const base = area.value.trim();
+  const setState = on => {
+    btn.classList.toggle('rec', on); btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', on ? 'Arrêter la dictée' : 'Dicter ma réponse'); btn.title = btn.getAttribute('aria-label');
+    area.placeholder = on ? 'Je t’écoute… parle en indonésien' : 'Ta réponse, écrite ou dictée (facultatif)';
+  };
+  if (SpeechRec && !st.settings.noWebSpeech) {
+    const r = new SpeechRec(); r.lang = 'id-ID'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+    let finalTxt = '', fallback = false;
+    r.onresult = e => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) { const tx = e.results[i][0].transcript; if (e.results[i].isFinal) finalTxt += tx; else interim += tx; }
+      area.value = ((base ? base + ' ' : '') + (finalTxt + interim)).trim();
+    };
+    r.onerror = async e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast(await micErrorText(Object.assign(new Error(e.error), { name: 'NotAllowedError', stage: 'gum' })), true);
+      else if (e.error === 'no-speech') toast('Je n’ai rien entendu. Réessaie en parlant un peu plus près du micro.');
+      else if (e.error === 'network' || e.error === 'language-not-supported') { fallback = true; st.settings.noWebSpeech = true; saveSettings(); }
+    };
+    r.onend = () => { setState(false); dictation = null; if (fallback) startDictation(btn, area); };
+    dictation = { stop: () => { try { r.stop(); } catch (e) {} } };
+    setState(true);
+    try { r.start(); } catch (e) { setState(false); dictation = null; }
+    return;
+  }
+  recordAndTranscribe(btn, area, base, setState);
+}
+function toPcm16k(f32, inRate) {
+  const ratio = inRate / 16000, n = Math.floor(f32.length / ratio), pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio));
+    let sum = 0; for (let k = a; k < b; k++) sum += f32[k];
+    const v = Math.max(-1, Math.min(1, sum / (b - a))); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  return new Uint8Array(pcm.buffer);
+}
+async function recordAndTranscribe(btn, area, base, setState) {
+  if (!st.settings.apiKey) { toast(errMsg(new Error('NOKEY')), true); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Ce navigateur ne donne pas accès au micro.', true); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch (e) { toast(await micErrorText(Object.assign(e, { stage: 'gum' })), true); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === 'suspended') await ctx.resume();
+  const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1), sink = ctx.createGain();
+  sink.gain.value = 0; const chunks = [];
+  node.onaudioprocess = e => chunks.push(e.inputBuffer.getChannelData(0).slice(0));
+  src.connect(node); node.connect(sink); sink.connect(ctx.destination);
+  setState(true);
+  let done = false;
+  const finish = async () => {
+    if (done) return; done = true; clearTimeout(timer);
+    try { node.disconnect(); src.disconnect(); } catch (e) {}
+    stream.getTracks().forEach(x => x.stop());
+    const rate = ctx.sampleRate; ctx.close().catch(() => {});
+    setState(false); dictation = null;
+    const total = chunks.reduce((t, c) => t + c.length, 0);
+    if (total < rate * 0.4) { toast('Je n’ai rien entendu. Touche le micro, parle, puis touche-le à nouveau.'); return; }
+    const all = new Float32Array(total); let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; });
+    const wav = new Uint8Array(pcmToWav(toPcm16k(all, rate), 16000));
+    btn.classList.add('loading'); area.placeholder = 'Transcription en cours…';
+    try {
+      const txt = await transcribeAudio(bytesToB64(wav));
+      if (area.isConnected) area.value = ((base ? base + ' ' : '') + txt).trim();
+    } catch (e) { toast(errMsg(e), true); }
+    finally { btn.classList.remove('loading'); area.placeholder = 'Ta réponse, écrite ou dictée (facultatif)'; }
+  };
+  const timer = setTimeout(finish, 15000);
+  dictation = { stop: finish };
+}
+async function transcribeAudio(b64) {
+  const model = st.settings.dictModel || st.settings.textModel;
+  if (!model) await detectModels(true);
+  const m = st.settings.dictModel || st.settings.textModel;
+  const vars = thinkVariants(m), v = vars[st.settings.thinkVariant[m] || 0];
+  const body = { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: b64 } },
+    { text: 'Transcris mot pour mot ce que dit cette personne, en indonésien. Elle apprend la langue : ne corrige pas ses fautes. Réponds uniquement par la transcription, sans guillemets ni commentaire.' }] }],
+    generationConfig: v ? { temperature: 0, thinkingConfig: v } : { temperature: 0 } };
+  let j;
+  try { j = await gemini(m, body); }
+  catch (e) { if (e.status === 400 && v) { delete body.generationConfig.thinkingConfig; j = await gemini(m, body); } else throw e; }
+  const txt = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+  if (!txt) throw new Error('Gemini n’a rien transcrit. Réessaie.');
+  return txt.replace(/^["«“\s]+|["»”\s]+$/g, '');
 }
 
 /* ================= Gemini : texte ================= */
@@ -1333,6 +1432,15 @@ function removeSentence(sid, when) {
   DB.del('sentences', sid).catch(() => {}); ['prod', 'ecoute'].forEach(t => DB.del('cards', sid + ':' + t).catch(() => {}));
   DB.put('meta', { k: 'tomb', v: st.tomb }).catch(() => {});
 }
+function whenPill(sid) {
+  const x = st.sentences.get(sid), types = x && x.kind === 'mot' ? WORD_TYPES : PHR_TYPES;
+  const cs = types.map(t => st.cards.get(sid + ':' + t)).filter(c => c && c.state !== 'new');
+  if (!cs.length) return `<span class="spill new">${x && x.kind === 'mot' ? 'Nouveau' : 'Nouvelle'}</span>`;
+  const c = cs.sort((a, b) => a.due - b.due)[0], d = Math.round((dayStart(c.due) - dayStart(Date.now())) / DAY);
+  if (d <= 0) return '<span class="spill today">Aujourd’hui</span>';
+  const txt = d === 1 ? 'Demain' : d < 14 ? `Dans ${d} j` : d < 60 ? `Dans ${Math.round(d / 7)} sem.` : `Dans ${Math.round(d / 30)} mois`;
+  return `<span class="spill${d >= 14 ? ' far' : ''}">${txt}</span>`;
+}
 function renderWords() {
   const box = $('#wordList'); if (!box) return;
   const q = sameText($('#wordSearch').value || '');
@@ -1340,8 +1448,8 @@ function renderWords() {
   const list = all.sort((a, b) => a.id.localeCompare(b.id, 'id')).filter(x => !q || sameText(x.id).includes(q) || sameText((x.trads || []).join(' ')).includes(q));
   $('#wordCount').textContent = `(${all.length})`;
   box.innerHTML = list.length ? list.map(x => `<li>
-      <button class="popen" data-wopen="${x.sid}"><span class="id" lang="id">${esc(x.id)}</span><span class="fr">${esc((x.trads && x.trads.length ? x.trads : [x.fr]).slice(0, 3).join(', '))}</span><span class="when">${whenLabel(x.sid)}</span></button>
-      <div class="acts"><button class="icon" data-wplay="${x.sid}" aria-label="Écouter">▶</button></div></li>`).join('')
+      <button class="popen" data-wopen="${x.sid}"><span class="id" lang="id">${esc(x.id)}</span><span class="fr">${esc((x.trads && x.trads.length ? x.trads : [x.fr]).slice(0, 3).join(', '))}</span></button>
+      <div class="rcol">${whenPill(x.sid)}<div class="acts"><button class="icon" data-wplay="${x.sid}" aria-label="Écouter">▶</button></div></div></li>`).join('')
     : `<li><span class="note">${all.length ? 'Aucun mot ne correspond.' : 'Aucun mot pour l’instant. Dans le dictionnaire, touche « Apprendre ce mot », ou ajoute ci-dessus des mots que tu as déjà consultés.'}</span></li>`;
 }
 function openWordItem(sid) {
@@ -1385,9 +1493,9 @@ function renderPhrases() {
     .filter(s => !q || sameText(s.id).includes(q) || sameText(s.fr).includes(q));
   $('#phrCount').textContent = `(${phr.length})`;
   $('#phrList').innerHTML = list.length ? list.map(s => `<li>
-      <button class="popen" data-open="${s.sid}"><span class="id" lang="id">${esc(s.id)}</span><span class="fr">${esc(s.fr)}</span><span class="when">${whenLabel(s.sid)}</span></button>
-      <div class="acts"><button class="icon" data-play="${s.sid}" aria-label="Écouter">▶</button>
-      <button class="icon" data-del="${s.sid}" aria-label="Supprimer">✕</button></div></li>`).join('')
+      <button class="popen" data-open="${s.sid}"><span class="id" lang="id">${esc(s.id)}</span><span class="fr">${esc(s.fr)}</span></button>
+      <div class="rcol">${whenPill(s.sid)}<div class="acts"><button class="icon" data-play="${s.sid}" aria-label="Écouter">▶</button>
+      <button class="icon" data-del="${s.sid}" aria-label="Supprimer">✕</button></div></div></li>`).join('')
     : '<li><span class="note">Aucune phrase ne correspond.</span></li>';
 }
 const saveJobs = () => DB.put('meta', { k: 'jobs', v: st.jobs }).catch(() => {});
@@ -2092,6 +2200,7 @@ function renderSettings() {
   $('#headphones').checked = !!st.settings.headphones;
   $('#ghToken').value = st.settings.ghToken; renderSyncStatus();
   $('#themeSel').value = st.settings.theme || 'light';
+  $('#techHint').hidden = !!st.settings.apiKey;
   renderPalettes();
   showBrowserRate();
   $('#cloudKey').value = st.settings.cloudKey;
@@ -2130,6 +2239,10 @@ function renderPalettes() {
   const cur = st.settings.palette || 'bleu';
   $('#palettes').innerHTML = PALETTES.map(([k, n, c, d]) => `<button role="radio" data-pal="${k}" aria-checked="${k === cur}">
     <span class="sw" style="background:${c}"></span><span><b>${n}</b><small>${d}</small></span></button>`).join('');
+}
+function setSetMode(m) {
+  document.querySelectorAll('#setSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === m)));
+  $('#setUse').hidden = m !== 'use'; $('#setTech').hidden = m !== 'tech';
 }
 function fillBrowserVoices() {
   const sel = $('#browserVoice'); if (!sel) return;
@@ -2200,6 +2313,7 @@ function go(v) {
 function bindUI() {
   document.querySelectorAll('.tabgrid button').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
   on('#openSet', 'click', () => go('set'));
+  document.querySelectorAll('#setSeg button').forEach(b => b.addEventListener('click', () => setSetMode(b.dataset.s)));
   on('#palettes', 'click', e => {
     const b = e.target.closest('[data-pal]'); if (!b) return;
     st.settings.palette = b.dataset.pal; document.documentElement.dataset.palette = b.dataset.pal; saveSettings(); renderPalettes();
