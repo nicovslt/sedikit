@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sedikit-sedikit</title>
 <meta name="theme-color" content="#FFFFFF">
-<meta name="sedikit-build" content="24">
+<meta name="sedikit-build" content="25">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -351,6 +351,22 @@ a{color:var(--leaf-ink)}
 .ptips{margin:.4rem 0;padding-left:1.1rem} .ptips li{margin:.25rem 0}
 .m-ok{background:var(--good)} .m-approx{background:#E3A21A} .m-bad{background:var(--danger)}
 
+/* Exercices */
+.exhead{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin:.4rem 0 .4rem;font-weight:700}
+.exhead .btn{padding:.35rem .8rem;font-size:.88rem}
+.exprog{height:.4rem;background:var(--line);border-radius:999px;overflow:hidden;margin-bottom:.8rem}
+.exprog span{display:block;height:100%;background:var(--leaf)}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:1rem}
+.choices .btn{padding:.8rem .5rem;font-weight:700;font-size:1rem}
+.exscore{font-size:2.4rem;font-weight:800;margin:.3rem 0 .8rem}
+.exlist{list-style:none;padding:0;margin:0;border-top:1.5px solid var(--line)}
+.exlist li{display:grid;grid-template-columns:auto 1fr auto;gap:.6rem;align-items:start;padding:.6rem 0;border-bottom:1px solid var(--line)}
+.exlist p{margin:0}
+.exlist .good,.exlist .err{font-weight:800}
+.say.mini2{margin:0;font-size:.82rem;padding:.2rem .6rem}
+#exArea .err{color:var(--danger)}
+@media (max-width:420px){.tabs button{font-size:.8rem;gap:.25rem}.tabs button svg{width:16px;height:16px}.tabs .badge{margin-left:.15rem;min-width:1.2rem;line-height:1.2rem;font-size:.72rem}}
+
 /* Oral */
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;padding:3px;background:var(--surface);margin:.3rem 0 1rem}
 .seg button{border:none;background:none;border-radius:999px;padding:.4rem 1.2rem;font-weight:700;color:var(--muted)}
@@ -404,6 +420,7 @@ a{color:var(--leaf-ink)}
     </div>
     <nav class="tabs tabgrid" aria-label="Navigation">
       <button data-v="rev" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 3h12a2 2 0 0 1 2 2v12" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Réviser<span class="badge" id="badge"></span></button>
+      <button data-v="ex"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Exercices</button>
       <button data-v="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Discuter</button>
       <button data-v="phr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg>Phrases<span class="badge" id="badgePhr"></span></button>
     </nav>
@@ -453,6 +470,8 @@ a{color:var(--leaf-ink)}
       <ul class="plist" id="wordList" style="margin-top:.8rem"></ul>
     </div>
   </section>
+
+  <section id="view-ex" class="view" aria-label="Exercices"><div id="exArea"></div></section>
 
   <section id="view-chat" class="view" aria-label="Discuter">
     <div class="seg" id="chatSeg" role="group" aria-label="Mode de conversation">
@@ -627,6 +646,6 @@ a{color:var(--leaf-ink)}
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

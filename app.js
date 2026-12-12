@@ -1,7 +1,7 @@
 'use strict';
 (() => {
-const APP_VERSION = 'Version 24, 9 décembre 2026';
-const APP_BUILD = '24';
+const APP_VERSION = 'Version 25, 9 décembre 2026';
+const APP_BUILD = '25';
 let LANG = 'fr';
 const LOCALE = () => (LANG === 'en' ? 'en-GB' : 'fr-BE');
 const dk = k => (LANG === 'en' ? 'en:' : '') + k; // les fiches du dictionnaire sont gardées par langue
@@ -21,7 +21,7 @@ const STYLE = {
 };
 const AUDIO_VERSION = 2;
 const SAMPLE = 'Halo! Kamu lagi ngapain? Yuk, kita ngobrol sebentar.';
-const DEFAULTS = { goal: 20, deviceId: '', lang: '', welcomed: false, lvl: null, palette: 'bleu', mdFilter: 'all', mdMode: 'visible', revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
+const DEFAULTS = { exo: null, goal: 20, deviceId: '', lang: '', welcomed: false, lvl: null, palette: 'bleu', mdFilter: 'all', mdMode: 'visible', revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
 const THEMES = ['Vie quotidienne', 'Au warung et au restaurant', 'Transports (ojek, Grab, train)', 'Entre amis', 'Au travail, entre collègues',
   'Voyage et hôtel', 'Famille et voisins', 'Courses et marché', 'Santé et pharmacie', 'Sentiments et réactions', 'Météo et nature', 'Thème libre'];
 
@@ -639,10 +639,39 @@ const I18N_EN = {
 "bien": "good",
 "approximatif": "approximate",
 "à travailler": "needs work",
-"C’est une indication de l’IA pour progresser, pas une note de phonéticien.": "This is an AI indication to help you progress, not a phonetician’s grade."
+"C’est une indication de l’IA pour progresser, pas une note de phonéticien.": "This is an AI indication to help you progress, not a phonetician’s grade.",
+"Écoute – phrase masquée": "Listening – hidden sentence",
+"Oui": "Yes",
+"Exercices": "Exercises",
+"Une série de 10 phrases : trouve le mot qui manque. Sans effet sur tes révisions, sauf si tu choisis d’y ajouter une phrase ou un mot.": "A series of 10 sentences: find the missing word. No effect on your reviews, unless you choose to add a sentence or a word to them.",
+"Source": "Source",
+"Nouvelles phrases": "New sentences",
+"Réponse": "Answer",
+"Écrire ou dicter": "Type or dictate",
+"4 choix": "4 choices",
+"Il te faut au moins 4 phrases dans ta liste. Choisis « Nouvelles phrases » ou ajoute des phrases.": "You need at least 4 sentences in your list. Choose “New sentences” or add some sentences.",
+"Commencer une série": "Start a series",
+"Gemini prépare 10 phrases…": "Gemini is preparing 10 sentences…",
+"Annuler": "Cancel",
+"Série terminée": "Series complete",
+"Nouvelle série": "New series",
+"Changer les réglages": "Change the settings",
+"Gemini n’a pas proposé assez de phrases. Réessaie.": "Gemini didn’t suggest enough sentences. Try again.",
+"Le mot manquant": "The missing word",
+"Pourquoi ce mot ?": "Why this word?",
+"Ma réponse était-elle possible ?": "Could my answer work too?",
+"+ Phrase aux révisions": "+ Sentence to reviews",
+"+ Mot à mes mots": "+ Word to my words",
+"Phrase suivante": "Next sentence",
+"Voir le résultat": "See the result",
+"Touche un mot pour voir sa traduction.": "Tap a word to see its translation.",
+"Ajouté à tes mots.": "Added to your words."
 };
 
+
 const I18N_RX = [
+  [/^Phrase (\d+) \/ (\d+)$/, 'Sentence $1 / $2'],
+  [/^✗ C’était « (.+?) »(?: \(ta réponse : (.+)\))?$/, (m, a, b) => `✗ It was “${a}”` + (b ? ` (your answer: ${b})` : '')],
   [/^Objectif du jour : (\d+) \/ (\d+) cartes$/, 'Daily goal: $1 / $2 cards'],
   [/^Nouvelles (\d+)$/, 'New $1'], [/^En apprentissage (\d+)$/, 'Learning $1'], [/^Jeunes (\d+)$/, 'Young $1'], [/^Ancrées (\d+)$/, 'Anchored $1'],
   [/^Version (\d+), (\d+) décembre (\d+)$/, 'Version $1, $2 December $3'],
@@ -889,6 +918,7 @@ async function init() {
   if (fix.length) await DB.putMany('sentences', fix);
   if (!st.settings.revTypes) { st.settings.revTypes = { prod: true, lect: true, ecoute: st.settings.listening !== false, wlect: true, wprod: true }; saveSettings(); }
   if (!st.settings.rev) { st.settings.rev = revFromTypes(st.settings.revTypes); st.settings.revTypes = revTypesFrom(st.settings.rev); saveSettings(); }
+  if (st.settings.rev && st.settings.rev.listen === 'only') { st.settings.rev.listen = 'on'; st.settings.revTypes = revTypesFrom(st.settings.rev); saveSettings(); }
   if (st.settings.rev && st.settings.rev.cloze === undefined) { st.settings.rev.cloze = 'on'; st.settings.revTypes = revTypesFrom(st.settings.rev); saveSettings(); }
   if (!st.settings.deviceId) { st.settings.deviceId = uid(); saveSettings(); }
   const lects = [...st.sentences.values()].filter(x => x.kind !== 'mot').flatMap(x => ['lect', 'trou'].filter(t => !st.cards.has(x.sid + ':' + t))
@@ -1024,8 +1054,8 @@ function updateBadge() {
 const REV_OPTS = {
   content: { label: 'Contenu', opts: [['phr', 'Phrases'], ['mot', 'Mots'], ['both', 'Les deux']] },
   dir: { label: 'Sens', opts: [['fr-id', 'FR → ID'], ['id-fr', 'ID → FR'], ['both', 'Les deux']] },
-  listen: { label: 'Écoute des phrases, sans le texte', opts: [['off', 'Non'], ['on', 'Avec'], ['only', 'Seulement']] },
-  cloze: { label: 'Phrases à trous', opts: [['off', 'Non'], ['on', 'Avec']] }
+  listen: { label: 'Écoute – phrase masquée', opts: [['on', 'Oui'], ['off', 'Non']] },
+  cloze: { label: 'Phrases à trous', opts: [['on', 'Oui'], ['off', 'Non']] }
 };
 function revTypesFrom(r) {
   const phr = r.content !== 'mot', mot = r.content !== 'phr', fi = r.dir !== 'id-fr', if_ = r.dir !== 'fr-id', only = r.listen === 'only';
@@ -1077,6 +1107,18 @@ function clozeOf(s) {
   return { word, gloss, html };
 }
 let shownAt = 0;
+// Phrase à trous à partir d’un texte et du mot à masquer
+function clozeHtml(text, word) {
+  const toks = String(text).split(/\s+/).filter(Boolean);
+  const core = t => (t.match(/[\p{L}\d'’-]*[\p{L}\d]/u) || [''])[0];
+  const idx = toks.findIndex(t => norm(core(t)) === norm(word));
+  if (idx < 0) return null;
+  return mode => toks.map((t, i) => {
+    if (i !== idx) return `<span>${esc(t)}</span>`;
+    const c = core(t), k = t.indexOf(c), pre = t.slice(0, k), post = t.slice(k + c.length);
+    return `<span>${esc(pre)}${mode === 'blank' ? '<span class="blank" aria-label="mot manquant">______</span>' : `<mark>${esc(c)}</mark>`}${esc(post)}</span>`;
+  }).join(' ');
+}
 function showNext() {
   stopDictation();
   const area = $('#cardArea');
@@ -3093,6 +3135,162 @@ function setLevel(k, v) {
   st.settings.lvl = next; saveSettings(); renderLevel();
 }
 
+
+/* ================= Exercices : phrases à trous ================= */
+const EXO_SCHEMA = { type: 'OBJECT', properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+  id: { type: 'STRING' }, fr: { type: 'STRING' }, mot: { type: 'STRING' }, sens: { type: 'STRING' },
+  distracteurs: { type: 'ARRAY', items: { type: 'STRING' } }, note: { type: 'STRING' } }, required: ['id', 'fr', 'mot', 'sens', 'distracteurs', 'note'] } } }, required: ['items'] };
+const exo = { phase: 'setup', items: [], i: 0, err: '' };
+const exoOpts = () => ({ src: 'mine', mode: 'type', theme: THEMES[0], ...(st.settings.exo || {}) });
+const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+function exoFromMine() {
+  const phr = shuffle([...st.sentences.values()].filter(x => x.kind !== 'mot'));
+  const pool = [...new Set(phr.flatMap(x => (String(x.id).match(/[\p{L}'’-]*\p{L}/gu) || [])).filter(w => w.length >= 3 && !PARTICLES.has(norm(w))))];
+  return phr.slice(0, 10).map(x => {
+    const z = clozeOf(x);
+    const dis = shuffle(pool.filter(w => norm(w) !== norm(z.word))).slice(0, 3);
+    return { id: x.id, fr: x.fr, mot: z.word, sens: z.gloss, distracteurs: dis, note: x.note, sid: x.sid };
+  }).filter(it => it.mot && clozeHtml(it.id, it.mot));
+}
+async function exoStart() {
+  const o = exoOpts();
+  exo.err = '';
+  if (o.src === 'mine') {
+    const items = exoFromMine();
+    if (items.length < 4) { exo.err = 'Il te faut au moins 4 phrases dans ta liste. Choisis « Nouvelles phrases » ou ajoute des phrases.'; renderExo(); return; }
+    exo.items = items; exo.i = 0; exo.phase = 'item'; renderExo(); return;
+  }
+  exo.phase = 'loading'; renderExo();
+  try {
+    const known = [...st.sentences.values()].filter(x => x.kind !== 'mot').slice(-60).map(x => x.id).join(' | ');
+    const r = await aiJSON(`Génère 10 phrases pour un exercice de phrases à trous ${o.theme === 'Thème libre' ? 'sur des situations variées de la vie en Indonésie' : `sur le thème « ${o.theme} »`}.
+- id : la phrase complète en indonésien, dans le registre cible.
+- fr : sa traduction française naturelle, avec tutoiement.
+- mot : UN mot de la phrase à faire deviner, recopié exactement comme il apparaît dans la phrase, sans ponctuation. Choisis un mot utile (verbe, nom, adjectif, adverbe, mot de liaison), jamais une particule (ya, sih, kok, dong, deh, nih, lho, kan) ni un nom propre.
+- sens : le sens de ce mot dans la phrase, en français, en quelques mots.
+- distracteurs : 3 autres mots indonésiens de même nature, plausibles mais incorrects dans cette phrase (jamais un synonyme acceptable).
+- note : une explication en une phrase sur le mot ou la structure.
+Varie les mots à trouver d’une phrase à l’autre. ${GRAMMAR_TXT[lvl().grammar]}
+Évite ces phrases déjà connues : ${known}`, EXO_SCHEMA);
+    if (exo.phase !== 'loading') return;
+    exo.items = (r.items || []).filter(it => it.id && it.mot && clozeHtml(it.id, it.mot)).slice(0, 10)
+      .map(it => ({ ...it, distracteurs: (it.distracteurs || []).filter(d => norm(d) !== norm(it.mot)).slice(0, 3), theme: o.theme }));
+    if (exo.items.length < 3) throw new Error('Gemini n’a pas proposé assez de phrases. Réessaie.');
+    exo.items.forEach(it => prefetch(it.id));
+    exo.i = 0; exo.phase = 'item';
+  } catch (e) { exo.phase = 'setup'; exo.err = errMsg(e); }
+  renderExo();
+}
+function exoAnswer(val) {
+  const it = exo.items[exo.i]; if (!it || it.done) return;
+  it.answer = (val || '').trim(); it.ok = !!it.answer && sameText(it.answer) === sameText(it.mot); it.done = true;
+  renderExo();
+}
+function renderExo() {
+  const box = $('#exArea'); if (!box) return;
+  const o = exoOpts();
+  if (exo.phase === 'setup') {
+    box.innerHTML = `<h2 style="margin-top:.6rem">Phrases à trous</h2>
+      <p class="note">Une série de 10 phrases : trouve le mot qui manque. Sans effet sur tes révisions, sauf si tu choisis d’y ajouter une phrase ou un mot.</p>
+      <div class="revctl">
+        <div class="revgroup"><p class="revlab">Source</p><div class="revseg" role="group" aria-label="Source">
+          <button data-xo="src" data-xv="mine" aria-pressed="${o.src === 'mine'}">Mes phrases</button><button data-xo="src" data-xv="new" aria-pressed="${o.src === 'new'}">Nouvelles phrases</button></div></div>
+        ${o.src === 'new' ? `<div class="revgroup"><label class="revlab" for="exTheme" style="margin:0 0 .3rem">Thème</label>
+          <select id="exTheme">${THEMES.map(t => `<option value="${esc(t)}" ${t === o.theme ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>` : ''}
+        <div class="revgroup"><p class="revlab">Réponse</p><div class="revseg" role="group" aria-label="Réponse">
+          <button data-xo="mode" data-xv="type" aria-pressed="${o.mode === 'type'}">Écrire ou dicter</button><button data-xo="mode" data-xv="choice" aria-pressed="${o.mode === 'choice'}">4 choix</button></div></div>
+      </div>
+      ${exo.err ? `<p class="err">${esc(exo.err)}</p>` : ''}
+      <button class="btn primary wide" data-x="start">Commencer une série</button>`;
+    return;
+  }
+  if (exo.phase === 'loading') {
+    box.innerHTML = `<div class="card done"><p class="typing">Gemini prépare 10 phrases…</p><button class="btn" data-x="cancel">Annuler</button></div>`;
+    return;
+  }
+  if (exo.phase === 'done') {
+    const score = exo.items.filter(it => it.ok).length;
+    box.innerHTML = `<div class="card done"><h2 style="margin:0">Série terminée</h2><p class="exscore">${score} / ${exo.items.length}</p>
+      <div class="row" style="justify-content:center"><button class="btn primary" data-x="again">Nouvelle série</button><button class="btn" data-x="setup">Changer les réglages</button></div></div>
+      <h3>Corrigé</h3><ul class="exlist">${exo.items.map((it, k) => `<li><span class="${it.ok ? 'good' : 'err'}">${it.ok ? '✓' : '✗'}</span>
+        <div><p lang="id">${clozeHtml(it.id, it.mot)('mark')}</p><p class="note">${esc(it.fr)}</p>
+        ${!it.ok && it.answer ? `<p class="note">Ta réponse : <span lang="id">${esc(it.answer)}</span></p>` : ''}</div>
+        ${it.sid ? '' : `<button class="say mini2" data-x="addphr" data-k="${k}" ${it.savedPhr ? 'disabled' : ''}>${it.savedPhr ? 'Ajouté ✓' : '+ Révisions'}</button>`}</li>`).join('')}</ul>`;
+    return;
+  }
+  const it = exo.items[exo.i], n = exo.items.length, score = exo.items.filter(x => x.ok).length;
+  const html = clozeHtml(it.id, it.mot);
+  const choices = it.choices || (it.choices = shuffle([it.mot, ...it.distracteurs]));
+  box.innerHTML = `<div class="exhead"><span>Phrase ${exo.i + 1} / ${n}</span><span class="good">${score} ✓</span><button class="btn" data-x="quit">Arrêter</button></div>
+    <div class="exprog"><span style="width:${(exo.i + (it.done ? 1 : 0)) / n * 100}%"></span></div>
+    <article class="card"><div class="front">
+      <p class="task">Complète la phrase</p>
+      <p class="big cloze" lang="id">${html(it.done ? 'mark' : 'blank')}</p>
+      <p class="ctx">${esc(it.fr)}</p>
+      ${!it.done && it.sens ? `<p class="hintrow">${it.hint ? `<span>${esc(it.mot.charAt(0))}… : ${esc(it.sens)}</span>` : '<button class="say" data-x="hint">Indice</button>'}</p>` : ''}
+      ${it.done ? '' : o.mode === 'choice'
+        ? `<div class="choices">${choices.map(c => `<button class="btn" data-x="pick" data-v="${esc(c)}" lang="id">${esc(c)}</button>`).join('')}</div>`
+        : `<div class="ansrow"><textarea id="exAns" rows="1" placeholder="Le mot manquant" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+           <button class="dictmic" id="exDict" aria-pressed="false" aria-label="Dicter ma réponse" title="Dicter ma réponse">${MIC_SM.replace(/14/g, '22')}</button></div>
+           <button class="btn primary wide" data-x="check">Vérifier</button>`}
+    </div>
+    ${it.done ? `<div class="back">
+      <p class="${it.ok ? 'good' : 'err'}" style="margin:0">${it.ok ? '✓ Exact' : `✗ C’était « ${esc(it.mot)} »`}${!it.ok && it.answer ? ` (ta réponse : ${esc(it.answer)})` : ''}</p>
+      <p class="big" lang="id" style="margin-top:.5rem">${sentenceHTML(it.id)}</p>
+      <div class="row backbtns"><button class="say" data-x="play">▶ Écouter</button><button class="say" data-x="pron">${MIC_SM} Prononcer</button>
+        <button class="say" data-x="ask">Poser une question au prof</button></div>
+      ${it.sens ? `<p class="expl"><b lang="id">${esc(it.mot)}</b> : ${esc(it.sens)}</p>` : ''}
+      ${it.note ? `<p class="expl">${esc(it.note)}</p>` : ''}
+      <div class="row backbtns">
+        ${it.sid ? '<span class="note">Cette phrase est déjà dans tes révisions.</span>' : `<button class="btn" data-x="addphr" data-k="${exo.i}" ${it.savedPhr ? 'disabled' : ''}>${it.savedPhr ? 'Ajouté ✓' : '+ Phrase aux révisions'}</button>`}
+        <button class="btn" data-x="addword" ${wordItem(it.mot) ? 'disabled' : ''}>${wordItem(it.mot) ? 'Dans tes mots ✓' : '+ Mot à mes mots'}</button>
+      </div>
+      <p class="note">Touche un mot pour voir sa traduction.</p>
+    </div>
+    <div class="rate practice"><button class="btn primary" data-x="next">${exo.i + 1 < n ? 'Phrase suivante' : 'Voir le résultat'}</button></div>` : ''}
+    </article>`;
+  const ans = $('#exAns');
+  if (ans) {
+    ans.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); exoAnswer(ans.value); } });
+    if (!matchMedia('(hover: none)').matches) ans.focus();
+    const d = $('#exDict'); if (d) d.addEventListener('click', () => startDictation(d, ans));
+  }
+}
+async function exoClick(e) {
+  const w = e.target.closest('.w');
+  if (w) { const it = exo.items[exo.i]; openWord(w.dataset.w, { id: it.id, mots: it.sens ? [{ w: it.mot, fr: it.sens }] : [] }); return; }
+  const b = e.target.closest('[data-x],[data-xo]'); if (!b) return;
+  if (b.dataset.xo) { st.settings.exo = { ...exoOpts(), [b.dataset.xo]: b.dataset.xv }; saveSettings(); renderExo(); return; }
+  const it = exo.items[exo.i], x = b.dataset.x;
+  if (x === 'start' || x === 'again') { const th = $('#exTheme'); if (th) st.settings.exo = { ...exoOpts(), theme: th.value }; saveSettings(); exoStart(); return; }
+  if (x === 'setup' || x === 'cancel') { exo.phase = 'setup'; renderExo(); return; }
+  if (x === 'quit') { exo.phase = exo.items.some(i => i.done) ? 'done' : 'setup'; exo.items = exo.items.filter(i => i.done); renderExo(); return; }
+  if (x === 'hint') { it.hint = true; renderExo(); return; }
+  if (x === 'pick') { exoAnswer(b.dataset.v); return; }
+  if (x === 'check') { stopDictation(); exoAnswer(($('#exAns') || {}).value); return; }
+  if (x === 'next') { stopAudio(); if (exo.i + 1 < exo.items.length) exo.i++; else exo.phase = 'done'; renderExo(); window.scrollTo(0, 0); return; }
+  if (x === 'play') { speak(it.id, 'phrase', b); return; }
+  if (x === 'pron') { openPron(it.id, 'phrase'); return; }
+  if (x === 'ask') {
+    openTutor('exo:' + it.id, `Exercice de phrase à trous.\nPhrase : « ${it.id} »\nSens : « ${it.fr} »\nMot à trouver : « ${it.mot} » (${it.sens})\nRéponse de l’apprenant : « ${it.answer || ''} » (${it.ok ? 'correcte' : 'incorrecte'})`,
+      `<p><b lang="id">${esc(it.id)}</b></p><p>${esc(it.fr)}</p>`, ['Pourquoi ce mot ?', 'Donne-moi d’autres exemples', 'Ma réponse était-elle possible ?']);
+    return;
+  }
+  if (x === 'addphr') {
+    const t = exo.items[+b.dataset.k];
+    const r = addSentences([{ id: t.id, fr: t.fr, contexte: t.theme ? 'Exercice : ' + t.theme : 'Exercice', note: t.note || '', mots: t.sens ? [{ w: t.mot, fr: t.sens }] : [], source: 'exo' }]);
+    t.savedPhr = true; renderExo(); setTimeout(() => { renderPhrases(); updateBadge(); }, 0);
+    if (!r.added) toast('Cette phrase est déjà dans tes révisions.');
+    return;
+  }
+  if (x === 'addword') {
+    b.disabled = true; b.textContent = '…';
+    try { const e2 = await lookup(it.mot, it.id); addSentences([entryToWord(e2)]); toast('Ajouté à tes mots.'); }
+    catch (err) { toast(errMsg(err), true); }
+    renderExo(); setTimeout(() => { renderWords(); updateBadge(); }, 0);
+  }
+}
+
 /* ================= Réglages ================= */
 function fillModelSelects() {
   const fill = (sel, list, val) => {
@@ -3229,6 +3427,7 @@ function go(v) {
   if (v === 'phr') renderPhrases();
   if (v === 'rev' && !revealed) showNext();
   if (v === 'chat') { setChatMode(st.settings.chatMode || 'ecrit'); return; }
+  if (v === 'ex') renderExo();
   window.scrollTo(0, 0);
 }
 function bindUI() {
@@ -3322,6 +3521,7 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
   on('#mdMode', 'change', e => { st.settings.mdMode = e.target.value; saveSettings(); });
   on('#openDay', 'click', openDayWords);
   on('#openProg', 'click', openProgress);
+  on('#exArea', 'click', exoClick);
   on('#goal', 'change', e => { st.settings.goal = Math.max(1, Math.min(500, parseInt(e.target.value, 10) || 20)); e.target.value = st.settings.goal; saveSettings(); });
   on('#newWordsPerDay', 'change', e => { st.settings.newWordsPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newWordsPerDay; saveSettings(); updateBadge(); });
   on('#revCtl', 'click', e => {
