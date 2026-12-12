@@ -1,6 +1,7 @@
 'use strict';
 (() => {
-const APP_VERSION = 'Version 20, 9 décembre 2026';
+const APP_VERSION = 'Version 21, 9 décembre 2026';
+const APP_BUILD = '21';
 
 /* ================= Constantes ================= */
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
@@ -231,6 +232,13 @@ function fmtNext(n, now) {
 
 /* ================= Initialisation ================= */
 async function init() {
+  // index.html et app.js doivent venir de la même mise à jour ; sinon on recharge une fois pour récupérer les bons fichiers
+  const build = (document.querySelector('meta[name="sedikit-build"]') || {}).content;
+  if (build !== APP_BUILD) {
+    let tried = false; try { tried = sessionStorage.getItem('sedikit-reload') === APP_BUILD + '|' + build; } catch (e) {}
+    if (!tried) { try { sessionStorage.setItem('sedikit-reload', APP_BUILD + '|' + build); } catch (e) {} location.reload(); return; }
+    setTimeout(() => toast('Mise à jour incomplète : vérifie que index.html, app.js et sw.js ont bien été remplacés sur GitHub, puis recharge la page.', true), 500);
+  }
   await DB.open();
   const metas = await DB.all('meta');
   metas.forEach(m => { if (m.k === 'settings') Object.assign(st.settings, m.v); if (m.k === 'daily') st.daily = m.v; });
@@ -2175,6 +2183,8 @@ async function doImport(file) {
 }
 
 /* ================= Liaisons ================= */
+// Si un élément manque (fichiers de versions différentes), on continue au lieu de tout bloquer
+function on(sel, ev, fn) { const el = $(sel); if (el) el.addEventListener(ev, fn); else console.warn('Élément absent :', sel); }
 function go(v) {
   document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + v));
   document.querySelectorAll('.tabgrid button').forEach(b => b.toggleAttribute('aria-current', b.dataset.v === v));
@@ -2189,12 +2199,12 @@ function go(v) {
 }
 function bindUI() {
   document.querySelectorAll('.tabgrid button').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
-  $('#openSet').addEventListener('click', () => go('set'));
-  $('#palettes').addEventListener('click', e => {
+  on('#openSet', 'click', () => go('set'));
+  on('#palettes', 'click', e => {
     const b = e.target.closest('[data-pal]'); if (!b) return;
     st.settings.palette = b.dataset.pal; document.documentElement.dataset.palette = b.dataset.pal; saveSettings(); renderPalettes();
   });
-  $('#cardArea').addEventListener('click', e => {
+  on('#cardArea', 'click', e => {
     const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
     const ss = e.target.closest('[data-sess]'); if (!ss) return;
     if (ss.dataset.sess === 'new') moreNew();
@@ -2202,14 +2212,14 @@ function bindUI() {
     if (ss.dataset.sess === 'practice') startPractice();
     if (ss.dataset.sess === 'day') openDayWords();
   });
-  $('#sessionBar').addEventListener('click', e => { if (e.target.closest('[data-sess="stop"]')) stopSession(); });
-  $('#openDict').addEventListener('click', openDict);
-  $('#sheetClose').addEventListener('click', closeSheet);
-  $('#sheetBack').addEventListener('click', sheetGoBack);
-  $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+  on('#sessionBar', 'click', e => { if (e.target.closest('[data-sess="stop"]')) stopSession(); });
+  on('#openDict', 'click', openDict);
+  on('#sheetClose', 'click', closeSheet);
+  on('#sheetBack', 'click', sheetGoBack);
+  on('#sheet', 'click', e => { if (e.target.id === 'sheet') closeSheet(); });
 
   $('#theme').innerHTML = THEMES.map(t => `<option>${esc(t)}</option>`).join('');
-  $('#genBtn').addEventListener('click', e => {
+  on('#genBtn', 'click', e => {
     const theme = $('#theme').value;
     const known = [...st.sentences.values()].filter(x => x.kind !== 'mot').slice(-80).map(x => x.id).join(' | ');
     addJob('gen', `5 phrases : ${theme}`, `Génère 5 nouvelles phrases ${theme === 'Thème libre' ? 'sur des situations variées de la vie en Indonésie' : `sur le thème « ${theme} »`}.
@@ -2223,7 +2233,7 @@ Varie les structures : questions, négation (nggak, belum, jangan), aspect (udah
 Évite ces phrases déjà connues et leurs variantes trop proches : ${known}`);
     toast('Demande envoyée. Tu peux continuer pendant que Gemini prépare les phrases.');
   });
-  $('#ownBtn').addEventListener('click', e => {
+  on('#ownBtn', 'click', e => {
     const t = $('#ownInput').value.trim();
     if (!t) { toast('Écris d’abord une phrase.'); $('#ownInput').focus(); return; }
     $('#ownInput').value = '';
@@ -2233,27 +2243,27 @@ Si c’est de l’indonésien, corrige-le et rends-le naturel dans le registre c
 Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2 à 4 mots clés et 0 à 2 alternatives courantes.`);
     toast('Demande envoyée. La carte sera ajoutée à tes révisions dès qu’elle sera prête.');
   });
-  $('#jobs').addEventListener('click', jobsClick);
+  on('#jobs', 'click', jobsClick);
   $('#scenario').innerHTML = SCENARIOS.map(t => `<option>${esc(t)}</option>`).join('');
-  $('#newChat').addEventListener('click', () => {
+  on('#newChat', 'click', () => {
     if (chat && chat.msgs.length > 1 && !confirm('Commencer une nouvelle conversation ? L’actuelle sera effacée.')) return;
     newChat();
   });
-  $('#chatForm').addEventListener('submit', e => { e.preventDefault(); sendChat(); });
-  $('#chatInput').addEventListener('keydown', e => {
+  on('#chatForm', 'submit', e => { e.preventDefault(); sendChat(); });
+  on('#chatInput', 'keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(hover: none)').matches) { e.preventDefault(); sendChat(); }
   });
-  $('#msgs').addEventListener('click', chatClick);
-  $('#phrSearch').addEventListener('input', renderPhrases);
-  $('#phrList').addEventListener('click', async e => {
+  on('#msgs', 'click', chatClick);
+  on('#phrSearch', 'input', renderPhrases);
+  on('#phrList', 'click', async e => {
     const p = e.target.closest('[data-play]'), d = e.target.closest('[data-del]'), o = e.target.closest('[data-open]');
     if (p) { const s = st.sentences.get(p.dataset.play); if (s) speak(s.id, 'phrase', p); }
     if (d) deleteSentence(d.dataset.del);
     if (o) openPhrase(o.dataset.open);
   });
 
-  $('#apiKey').addEventListener('change', () => { st.settings.apiKey = $('#apiKey').value.trim(); saveSettings(); });
-  $('#checkKey').addEventListener('click', async e => {
+  on('#apiKey', 'change', () => { st.settings.apiKey = $('#apiKey').value.trim(); saveSettings(); });
+  on('#checkKey', 'click', async e => {
     st.settings.apiKey = $('#apiKey').value.trim(); saveSettings();
     const b = e.currentTarget, ks = $('#keyStatus'); b.disabled = true; ks.textContent = 'Vérification…'; ks.className = 'note';
     try {
@@ -2262,18 +2272,18 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
     } catch (err) { ks.textContent = errMsg(err); ks.className = 'note err'; }
     finally { b.disabled = false; }
   });
-  $('#textModel').addEventListener('change', e => { st.settings.textModel = e.target.value; saveSettings(); });
-  $('#dictModel').addEventListener('change', e => { st.settings.dictModel = e.target.value; saveSettings(); });
-  $('#speedTest').addEventListener('click', e => speedTest(e.currentTarget));
-  $('#ttsModel').addEventListener('change', e => { st.settings.ttsModel = e.target.value; saveSettings(); DB.clear('audio').catch(() => {}); });
-  $('#voiceList').addEventListener('change', e => { if (e.target.name === 'voice') { st.settings.voice = e.target.value; saveSettings(); } });
-  $('#voiceList').addEventListener('click', e => { const t = e.target.closest('[data-test]'); if (t) speak(SAMPLE, 'phrase', t, t.dataset.test); });
-  $('#speed').addEventListener('change', e => { st.settings.speed = +e.target.value; saveSettings(); });
-  $('#newPerDay').addEventListener('change', e => { st.settings.newPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newPerDay; saveSettings(); updateBadge(); });
-  $('#mdMode').addEventListener('change', e => { st.settings.mdMode = e.target.value; saveSettings(); });
-  $('#openDay').addEventListener('click', openDayWords);
-  $('#newWordsPerDay').addEventListener('change', e => { st.settings.newWordsPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newWordsPerDay; saveSettings(); updateBadge(); });
-  $('#revCtl').addEventListener('click', e => {
+  on('#textModel', 'change', e => { st.settings.textModel = e.target.value; saveSettings(); });
+  on('#dictModel', 'change', e => { st.settings.dictModel = e.target.value; saveSettings(); });
+  on('#speedTest', 'click', e => speedTest(e.currentTarget));
+  on('#ttsModel', 'change', e => { st.settings.ttsModel = e.target.value; saveSettings(); DB.clear('audio').catch(() => {}); });
+  on('#voiceList', 'change', e => { if (e.target.name === 'voice') { st.settings.voice = e.target.value; saveSettings(); } });
+  on('#voiceList', 'click', e => { const t = e.target.closest('[data-test]'); if (t) speak(SAMPLE, 'phrase', t, t.dataset.test); });
+  on('#speed', 'change', e => { st.settings.speed = +e.target.value; saveSettings(); });
+  on('#newPerDay', 'change', e => { st.settings.newPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newPerDay; saveSettings(); updateBadge(); });
+  on('#mdMode', 'change', e => { st.settings.mdMode = e.target.value; saveSettings(); });
+  on('#openDay', 'click', openDayWords);
+  on('#newWordsPerDay', 'change', e => { st.settings.newWordsPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newWordsPerDay; saveSettings(); updateBadge(); });
+  on('#revCtl', 'click', e => {
     const b = e.target.closest('[data-g]'); if (!b || b.disabled) return;
     const rev = { ...st.settings.rev, [b.dataset.g]: b.dataset.v };
     if (rev.content === 'mot' && rev.listen === 'only') rev.listen = 'on';
@@ -2281,32 +2291,32 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
     if (!revealed || (cur && !typeOn(cur.type))) showNext(); else updateBadge();
   });
   document.querySelectorAll('#phrSeg button').forEach(b => b.addEventListener('click', () => setPhrMode(b.dataset.pm)));
-  $('#wordSearch').addEventListener('input', renderWords);
-  $('#addConsulted').addEventListener('click', openAddConsulted);
-  $('#wordList').addEventListener('click', e => {
+  on('#wordSearch', 'input', renderWords);
+  on('#addConsulted', 'click', openAddConsulted);
+  on('#wordList', 'click', e => {
     const o = e.target.closest('[data-wopen]'), pl = e.target.closest('[data-wplay]');
     if (o) openWordItem(o.dataset.wopen);
     if (pl) { const x = st.sentences.get(pl.dataset.wplay); if (x) speak(x.id, 'mot', pl); }
   });
-  $('#autoplay').addEventListener('change', e => { st.settings.autoplay = e.target.checked; saveSettings(); });
-  $('#syncOn').addEventListener('click', () => {
+  on('#autoplay', 'change', e => { st.settings.autoplay = e.target.checked; saveSettings(); });
+  on('#syncOn', 'click', () => {
     st.settings.ghToken = $('#ghToken').value.trim(); saveSettings();
     if (!st.settings.ghToken) { toast('Colle d’abord ton jeton GitHub.'); return; }
     syncNow();
   });
-  $('#syncOff').addEventListener('click', () => { st.settings.ghToken = ''; st.settings.gistId = ''; $('#ghToken').value = ''; saveSettings(); syncErr = ''; renderSyncStatus(); });
-  $('#headphones').addEventListener('change', e => { st.settings.headphones = e.target.checked; saveSettings(); });
-  $('#liveModel').addEventListener('change', e => { st.settings.liveModel = e.target.value; saveSettings(); });
+  on('#syncOff', 'click', () => { st.settings.ghToken = ''; st.settings.gistId = ''; $('#ghToken').value = ''; saveSettings(); syncErr = ''; renderSyncStatus(); });
+  on('#headphones', 'change', e => { st.settings.headphones = e.target.checked; saveSettings(); });
+  on('#liveModel', 'change', e => { st.settings.liveModel = e.target.value; saveSettings(); });
   document.querySelectorAll('#chatSeg button').forEach(b => b.addEventListener('click', () => setChatMode(b.dataset.mode)));
-  $('#micBtn').addEventListener('click', () => { if (live.state === 'idle') liveStart(); else liveStop(); });
-  $('#muteBtn').addEventListener('click', () => { live.muted = !live.muted; renderOralStatus(); });
-  $('#endBtn').addEventListener('click', liveStop);
-  $('#oralLog').addEventListener('click', oralClick);
-  $('#oralReview').addEventListener('click', oralClick);
-  $('#themeSel').addEventListener('change', e => { st.settings.theme = e.target.value; document.documentElement.dataset.theme = e.target.value; saveSettings(); });
-  $('#autoBack').addEventListener('change', e => { st.settings.autoBack = e.target.checked; saveSettings(); });
-  $('#cloudKey').addEventListener('change', e => { st.settings.cloudKey = e.target.value.trim(); delete st.settings.quotaHit.cloud; saveSettings(); });
-  $('#testCloud').addEventListener('click', async e => {
+  on('#micBtn', 'click', () => { if (live.state === 'idle') liveStart(); else liveStop(); });
+  on('#muteBtn', 'click', () => { live.muted = !live.muted; renderOralStatus(); });
+  on('#endBtn', 'click', liveStop);
+  on('#oralLog', 'click', oralClick);
+  on('#oralReview', 'click', oralClick);
+  on('#themeSel', 'change', e => { st.settings.theme = e.target.value; document.documentElement.dataset.theme = e.target.value; saveSettings(); });
+  on('#autoBack', 'change', e => { st.settings.autoBack = e.target.checked; saveSettings(); });
+  on('#cloudKey', 'change', e => { st.settings.cloudKey = e.target.value.trim(); delete st.settings.quotaHit.cloud; saveSettings(); });
+  on('#testCloud', 'click', async e => {
     st.settings.cloudKey = $('#cloudKey').value.trim(); saveSettings();
     const ks = $('#cloudStatus'), b = e.currentTarget;
     if (!st.settings.cloudKey) { ks.textContent = 'Colle d’abord la clé Google Cloud.'; ks.className = 'note err'; return; }
@@ -2322,15 +2332,15 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
       ks.className = 'note err';
     } finally { b.disabled = false; }
   });
-  $('#browserVoice').addEventListener('change', e => { st.settings.browserVoice = e.target.value; saveSettings(); });
-  $('#browserRate').addEventListener('input', e => { st.settings.browserRate = +e.target.value; showBrowserRate(); });
-  $('#browserRate').addEventListener('change', () => { saveSettings(); speakBrowser('Kamu udah makan belum?'); });
-  $('#testBrowser').addEventListener('click', () => { if (!speakBrowser(SAMPLE)) toast('Aucune voix indonésienne n’est installée sur cet appareil.', true); });
+  on('#browserVoice', 'change', e => { st.settings.browserVoice = e.target.value; saveSettings(); });
+  on('#browserRate', 'input', e => { st.settings.browserRate = +e.target.value; showBrowserRate(); });
+  on('#browserRate', 'change', () => { saveSettings(); speakBrowser('Kamu udah makan belum?'); });
+  on('#testBrowser', 'click', () => { if (!speakBrowser(SAMPLE)) toast('Aucune voix indonésienne n’est installée sur cet appareil.', true); });
   try { speechSynthesis.addEventListener('voiceschanged', fillBrowserVoices); } catch (e) {}
-  $('#exportBtn').addEventListener('click', doExport);
-  $('#importBtn').addEventListener('click', () => $('#importFile').click());
-  $('#importFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) doImport(f); e.target.value = ''; });
-  $('#clearAudio').addEventListener('click', async () => { await DB.clear('audio'); toast('Cache audio vidé.'); });
+  on('#exportBtn', 'click', doExport);
+  on('#importBtn', 'click', () => $('#importFile').click());
+  on('#importFile', 'change', e => { const f = e.target.files[0]; if (f) doImport(f); e.target.value = ''; });
+  on('#clearAudio', 'click', async () => { await DB.clear('audio'); toast('Cache audio vidé.'); });
 
   if (matchMedia('(hover: none)').matches) $('#keysHint').hidden = true;
   document.addEventListener('keydown', e => {
