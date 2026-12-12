@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sedikit-sedikit</title>
 <meta name="theme-color" content="#FFFFFF">
-<meta name="sedikit-build" content="23">
+<meta name="sedikit-build" content="24">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -303,6 +303,54 @@ a{color:var(--leaf-ink)}
 .lvlmore summary{cursor:pointer;font-weight:700;color:var(--muted);padding:.2rem 0}
 .note.good{color:var(--good);font-weight:700}
 
+/* Progression */
+.countsrow{flex-wrap:wrap;row-gap:0}
+.countsrow .row{gap:.4rem;flex-wrap:nowrap;margin-left:auto}
+.counts span{white-space:nowrap}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:.5rem;margin:.2rem 0 .8rem}
+@media (min-width:520px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpis div{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:.55rem .7rem}
+.kpis b{display:block;font-size:1.35rem;font-weight:800}
+.kpis span{font-size:.8rem;color:var(--muted);font-weight:600}
+.goalbar{height:.6rem;background:var(--line);border-radius:999px;overflow:hidden}
+.goalbar span{display:block;height:100%;background:var(--accent);border-radius:999px}
+.goal .note{margin:.3rem 0 0}
+.bars{display:flex;gap:4px;align-items:flex-end;height:7.5rem;background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:.6rem .6rem .3rem}
+.bar{flex:1;display:flex;flex-direction:column;align-items:center;height:100%}
+.bcol{flex:1;width:100%;display:flex;flex-direction:column;justify-content:flex-end;border-radius:4px;overflow:hidden}
+.bcol span{display:block;width:100%}
+.brv,.m-rv{background:var(--leaf)} .bnw,.m-nw{background:var(--accent)} .bfc{background:var(--tline,#C9D6FA)}
+.bar small{font-size:.68rem;color:var(--muted);margin-top:.15rem}
+.heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:3px;background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:.6rem;overflow-x:auto}
+.heat span{width:100%;min-width:12px;aspect-ratio:1;border-radius:3px;background:var(--line)}
+.heat .h1{background:color-mix(in srgb,var(--leaf) 30%,var(--surface))} .heat .h2{background:color-mix(in srgb,var(--leaf) 55%,var(--surface))}
+.heat .h3{background:color-mix(in srgb,var(--leaf) 80%,var(--surface))} .heat .h4{background:var(--leaf)}
+.heat .today{outline:2px solid var(--accent);outline-offset:1px}
+.matbar{display:flex;height:.8rem;border-radius:999px;overflow:hidden;background:var(--line)}
+.m-nouv{background:var(--line)} .m-appr{background:var(--accent)} .m-jeune{background:color-mix(in srgb,var(--leaf) 50%,var(--surface))} .m-anc{background:var(--leaf)}
+.matleg{display:flex;flex-wrap:wrap;gap:.3rem .9rem;font-size:.8rem;color:var(--muted);margin:.35rem 0 .2rem}
+.matleg i{display:inline-block;width:.7rem;height:.7rem;border-radius:3px;margin-right:.3rem;vertical-align:-1px}
+.mat{margin-bottom:.6rem}
+
+/* Phrases à trous et prononciation */
+.cloze .blank{display:inline-block;min-width:3.5em;border-bottom:2.5px solid var(--leaf);color:transparent}
+.cloze mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;border-radius:4px;padding:0 .1em}
+.hintrow{margin:.5rem 0 0} .hintrow span{color:var(--muted)}
+.backbtns{gap:.4rem;margin-top:.7rem}
+.backbtns .say{margin-top:0}
+.pronrec{text-align:center;margin:1rem 0 .6rem}
+.pronrec .mic{width:5.2rem;height:5.2rem;border-radius:50%;border:none;background:var(--accent);color:var(--accent-ink);display:inline-grid;place-items:center}
+.pronrec .mic.rec{background:var(--danger);color:#fff;animation:recpulse 1.2s ease-in-out infinite}
+.pronrec .mic:disabled{opacity:.5}
+.pronres{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:.7rem .9rem}
+.pronres p{margin:.3rem 0}
+.pscore{font-size:1.05rem;color:var(--accent);letter-spacing:.1em}
+.pscore b{color:var(--ink);letter-spacing:0;margin-left:.3rem}
+.pw{border-radius:5px;padding:0 .12em}
+.p-bien{color:var(--good)} .p-approximatif{color:#9A6400;background:#FFF3D6} .p-a_travailler{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}
+.ptips{margin:.4rem 0;padding-left:1.1rem} .ptips li{margin:.25rem 0}
+.m-ok{background:var(--good)} .m-approx{background:#E3A21A} .m-bad{background:var(--danger)}
+
 /* Oral */
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;padding:3px;background:var(--surface);margin:.3rem 0 1rem}
 .seg button{border:none;background:none;border-radius:999px;padding:.4rem 1.2rem;font-weight:700;color:var(--muted)}
@@ -366,7 +414,7 @@ a{color:var(--leaf-ink)}
   <section id="view-rev" class="view active" aria-label="Révisions">
     <details class="revfilter"><summary>Que réviser ? <span class="note" id="revSummary"></span></summary>
       <div class="revctl" id="revCtl"></div></details>
-    <div class="countsrow"><div class="counts" id="counts"></div><button class="btn" id="openDay">Mots du jour</button></div>
+    <div class="countsrow"><div class="counts" id="counts"></div><div class="row"><button class="btn" id="openProg">Progression</button><button class="btn" id="openDay">Mots du jour</button></div></div>
     <div class="sessionbar" id="sessionBar"></div>
     <div id="cardArea"></div>
     <p class="note keys" id="keysHint">Raccourcis clavier : Espace pour voir la réponse, 1 à 4 pour noter.</p>
@@ -488,6 +536,8 @@ a{color:var(--leaf-ink)}
     <h2>Révisions</h2>
     <label for="newPerDay">Phrases à découvrir par jour (maximum)</label>
     <input type="number" id="newPerDay" min="0" max="60" inputmode="numeric">
+    <label for="goal">Objectif quotidien (cartes)</label>
+    <input type="number" id="goal" min="1" max="500" inputmode="numeric">
     <label for="newWordsPerDay">Mots à découvrir par jour (maximum)</label>
     <input type="number" id="newWordsPerDay" min="0" max="60" inputmode="numeric">
     <label for="mdMode">Tableau « Mots du jour » : traductions</label>
@@ -577,6 +627,6 @@ a{color:var(--leaf-ink)}
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

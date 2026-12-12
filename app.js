@@ -1,7 +1,7 @@
 'use strict';
 (() => {
-const APP_VERSION = 'Version 23, 9 décembre 2026';
-const APP_BUILD = '23';
+const APP_VERSION = 'Version 24, 9 décembre 2026';
+const APP_BUILD = '24';
 let LANG = 'fr';
 const LOCALE = () => (LANG === 'en' ? 'en-GB' : 'fr-BE');
 const dk = k => (LANG === 'en' ? 'en:' : '') + k; // les fiches du dictionnaire sont gardées par langue
@@ -21,7 +21,7 @@ const STYLE = {
 };
 const AUDIO_VERSION = 2;
 const SAMPLE = 'Halo! Kamu lagi ngapain? Yuk, kita ngobrol sebentar.';
-const DEFAULTS = { lang: '', welcomed: false, lvl: null, palette: 'bleu', mdFilter: 'all', mdMode: 'visible', revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
+const DEFAULTS = { goal: 20, deviceId: '', lang: '', welcomed: false, lvl: null, palette: 'bleu', mdFilter: 'all', mdMode: 'visible', revTypes: null, newWordsPerDay: 10, ghToken: '', gistId: '', lastSync: 0, liveModel: '', headphones: false, chatMode: 'ecrit', browserRate: 0.85, theme: 'light', cloudKey: '', browserVoice: '', autoBack: false, quotaHit: {}, autoplay: false, modelsV: 0, apiKey: '', textModel: '', dictModel: '', ttsModel: 'models/gemini-3.8-flash-tts', voice: 'Zephyr', speed: 1, newPerDay: 10, listening: true, modelList: null, thinkVariant: {}, ttsVariant: {} };
 const THEMES = ['Vie quotidienne', 'Au warung et au restaurant', 'Transports (ojek, Grab, train)', 'Entre amis', 'Au travail, entre collègues',
   'Voyage et hôtel', 'Famille et voisins', 'Courses et marché', 'Santé et pharmacie', 'Sentiments et réactions', 'Météo et nature', 'Thème libre'];
 
@@ -595,9 +595,56 @@ const I18N_EN = {
 "La clé reste sur cet appareil et n’est envoyée qu’à Google. Le niveau gratuit suffit pour un usage personnel ; Google peut toutefois utiliser ces échanges pour améliorer ses produits.": "The key stays on this device and is only sent to Google. The free tier is enough for personal use; Google may however use these exchanges to improve its products.",
 "Plus tard": "Later",
 "Colle d’abord ta clé API.": "Paste your API key first.",
-"Clé valide. Tout est prêt !": "Valid key. You’re all set!"
+"Clé valide. Tout est prêt !": "Valid key. You’re all set!",
+"Phrases à trous": "Gap-fill sentences",
+"avec trous": "with gaps",
+"Complète la phrase": "Fill in the gap",
+"mot manquant": "missing word",
+"Indice": "Hint",
+". Ta réponse :": ". Your answer:",
+"Prononcer": "Pronounce",
+"Progression": "Progress",
+"Ma progression": "My progress",
+"Série de jours, réussite, mémoire": "Streak, success rate, memory",
+"jours de suite": "days in a row",
+"jour de suite": "day in a row",
+"cartes aujourd’hui": "cards today",
+"réussite sur 7 jours": "success over 7 days",
+"minutes aujourd’hui": "minutes today",
+"Objectif du jour atteint ✓": "Daily goal reached ✓",
+"14 derniers jours": "Last 14 days",
+"Nouvelles cartes": "New cards",
+"12 dernières semaines": "Last 12 weeks",
+"Mémoire": "Memory",
+"Ancrées : la prochaine révision est dans 3 semaines ou plus.": "Anchored: the next review is 3 weeks away or more.",
+"7 prochains jours": "Next 7 days",
+"Cartes prévues chaque jour, selon tes choix actuels dans « Que réviser ? ».": "Cards due each day, based on your current choices in “What to review?”.",
+"Objectif quotidien (cartes)": "Daily goal (cards)",
+"Prononciation": "Pronunciation",
+"Dis à voix haute": "Say it out loud",
+"▶ Écouter le modèle": "▶ Listen to the model",
+"▶ Mon enregistrement": "▶ My recording",
+"Arrêter l’enregistrement": "Stop recording",
+"M’enregistrer": "Record myself",
+"Analyse de ta prononciation…": "Analysing your pronunciation…",
+"Je t’écoute… touche à nouveau pour terminer.": "I’m listening… tap again to finish.",
+"Touche le micro pour réessayer.": "Tap the microphone to try again.",
+"Écoute le modèle, puis touche le micro et dis la phrase.": "Listen to the model, then tap the microphone and say the sentence.",
+"Excellent": "Excellent",
+"Très bien": "Very good",
+"Bien, quelques détails à soigner": "Good, a few details to polish",
+"À travailler": "Needs work",
+"Difficile à comprendre": "Hard to understand",
+"J’ai entendu :": "I heard:",
+"bien": "good",
+"approximatif": "approximate",
+"à travailler": "needs work",
+"C’est une indication de l’IA pour progresser, pas une note de phonéticien.": "This is an AI indication to help you progress, not a phonetician’s grade."
 };
+
 const I18N_RX = [
+  [/^Objectif du jour : (\d+) \/ (\d+) cartes$/, 'Daily goal: $1 / $2 cards'],
+  [/^Nouvelles (\d+)$/, 'New $1'], [/^En apprentissage (\d+)$/, 'Learning $1'], [/^Jeunes (\d+)$/, 'Young $1'], [/^Ancrées (\d+)$/, 'Anchored $1'],
   [/^Version (\d+), (\d+) décembre (\d+)$/, 'Version $1, $2 December $3'],
   [/^Prochaine révision prévue : (.+)\.$/, 'Next review: $1.'],
   [/^(\d+) cartes pas encore vues$/, '$1 cards not seen yet'],
@@ -746,7 +793,7 @@ const DB = {
   clear(s) { if (this.mem) { this.mem[s].clear(); return Promise.resolve(); } return this.run(s, 'readwrite', st => { st.clear(); }); }
 };
 
-const st = { tomb: {}, settings: { ...DEFAULTS, thinkVariant: {}, ttsVariant: {} }, sentences: new Map(), cards: new Map(), dict: new Map(), daily: { day: '', newCount: 0 }, jobs: [] };
+const st = { stats: {}, tomb: {}, settings: { ...DEFAULTS, thinkVariant: {}, ttsVariant: {} }, sentences: new Map(), cards: new Map(), dict: new Map(), daily: { day: '', newCount: 0 }, jobs: [] };
 let chat = null;
 const saveSettings = () => DB.put('meta', { k: 'settings', v: st.settings }).catch(() => {});
 
@@ -835,15 +882,17 @@ async function init() {
   if (!metas.some(m => m.k === 'audioV' && m.v === AUDIO_VERSION)) {
     await DB.clear('audio').catch(() => {}); await DB.put('meta', { k: 'audioV', v: AUDIO_VERSION });
   }
-  metas.forEach(m => { if (m.k === 'usage') st.usage = m.v; if (m.k === 'tomb') st.tomb = m.v || {}; if (m.k === 'jobs') st.jobs = m.v || []; if (m.k === 'chat') chat = m.v || null;
+  metas.forEach(m => { if (m.k === 'stats') st.stats = m.v || {}; if (m.k === 'usage') st.usage = m.v; if (m.k === 'tomb') st.tomb = m.v || {}; if (m.k === 'jobs') st.jobs = m.v || []; if (m.k === 'chat') chat = m.v || null;
     if (m.k === 'oral' && m.v) { live.log = m.v.log || []; live.persona = m.v.persona; live.scenario = m.v.scenario; live.review = m.v.review; } });
   const fix = [...st.sentences.values()].filter(x => x.source === 'base' && !x.alternatives && SEED_ALTS[x.id]);
   fix.forEach(x => { x.alternatives = seedAlts(x.id); });
   if (fix.length) await DB.putMany('sentences', fix);
   if (!st.settings.revTypes) { st.settings.revTypes = { prod: true, lect: true, ecoute: st.settings.listening !== false, wlect: true, wprod: true }; saveSettings(); }
   if (!st.settings.rev) { st.settings.rev = revFromTypes(st.settings.revTypes); st.settings.revTypes = revTypesFrom(st.settings.rev); saveSettings(); }
-  const lects = [...st.sentences.values()].filter(x => x.kind !== 'mot' && !st.cards.has(x.sid + ':lect'))
-    .map(x => ({ cid: x.sid + ':lect', sid: x.sid, type: 'lect', state: 'new', due: 0, S: 0, D: 0, last: 0, reps: 0, lapses: 0, created: x.created || 0, upd: x.created || 0 }));
+  if (st.settings.rev && st.settings.rev.cloze === undefined) { st.settings.rev.cloze = 'on'; st.settings.revTypes = revTypesFrom(st.settings.rev); saveSettings(); }
+  if (!st.settings.deviceId) { st.settings.deviceId = uid(); saveSettings(); }
+  const lects = [...st.sentences.values()].filter(x => x.kind !== 'mot').flatMap(x => ['lect', 'trou'].filter(t => !st.cards.has(x.sid + ':' + t))
+    .map(t => ({ cid: x.sid + ':' + t, sid: x.sid, type: t, state: 'new', due: 0, S: 0, D: 0, last: 0, reps: 0, lapses: 0, created: x.created || 0, upd: x.created || 0 })));
   lects.forEach(c => st.cards.set(c.cid, c)); if (lects.length) await DB.putMany('cards', lects);
   if (st.settings.modelList && st.settings.modelsV !== 2) { pickModelDefaults(st.settings.modelList.text, true); saveSettings(); }
   if (!metas.some(m => m.k === 'seeded')) {
@@ -868,7 +917,7 @@ async function init() {
   window.addEventListener('online', () => { if (st.settings.ghToken) syncNow(); });
 }
 
-const PHR_TYPES = ['prod', 'lect', 'ecoute'], WORD_TYPES = ['wlect', 'wprod'];
+const PHR_TYPES = ['prod', 'lect', 'trou', 'ecoute'], WORD_TYPES = ['wlect', 'wprod'];
 const isWordType = t => t === 'wlect' || t === 'wprod';
 const itemKey = x => (x.kind === 'mot' ? 'mot|' : 'phr|') + sameText(x.id);
 function addSentences(list) {
@@ -903,7 +952,7 @@ function daily() {
   if (st.daily.day !== k) st.daily = { day: k, newCount: 0, newWords: 0 };
   return st.daily;
 }
-const TYPE_LABEL = { prod: 'Phrases FR → ID', lect: 'Phrases ID → FR', ecoute: 'Écoute', wlect: 'Mots ID → FR', wprod: 'Mots FR → ID' };
+const TYPE_LABEL = { prod: 'Phrases FR → ID', lect: 'Phrases ID → FR', trou: 'Phrases à trous', ecoute: 'Écoute', wlect: 'Mots ID → FR', wprod: 'Mots FR → ID' };
 const typeOn = t => !!(st.settings.revTypes || {})[t];
 const active = c => st.sentences.has(c.sid) && typeOn(c.type);
 function dueCards(limit) {
@@ -975,24 +1024,25 @@ function updateBadge() {
 const REV_OPTS = {
   content: { label: 'Contenu', opts: [['phr', 'Phrases'], ['mot', 'Mots'], ['both', 'Les deux']] },
   dir: { label: 'Sens', opts: [['fr-id', 'FR → ID'], ['id-fr', 'ID → FR'], ['both', 'Les deux']] },
-  listen: { label: 'Écoute des phrases, sans le texte', opts: [['off', 'Non'], ['on', 'Avec'], ['only', 'Seulement']] }
+  listen: { label: 'Écoute des phrases, sans le texte', opts: [['off', 'Non'], ['on', 'Avec'], ['only', 'Seulement']] },
+  cloze: { label: 'Phrases à trous', opts: [['off', 'Non'], ['on', 'Avec']] }
 };
 function revTypesFrom(r) {
   const phr = r.content !== 'mot', mot = r.content !== 'phr', fi = r.dir !== 'id-fr', if_ = r.dir !== 'fr-id', only = r.listen === 'only';
-  return { prod: phr && fi && !only, lect: phr && if_ && !only, ecoute: phr && r.listen !== 'off', wprod: mot && fi && !only, wlect: mot && if_ && !only };
+  return { prod: phr && fi && !only, lect: phr && if_ && !only, trou: phr && !only && r.cloze !== 'off', ecoute: phr && r.listen !== 'off', wprod: mot && fi && !only, wlect: mot && if_ && !only };
 }
 function revFromTypes(t) {
   const phr = t.prod || t.lect || t.ecoute, mot = t.wprod || t.wlect, fi = t.prod || t.wprod, if_ = t.lect || t.wlect;
   return { content: phr && mot ? 'both' : mot ? 'mot' : 'phr', dir: fi && if_ ? 'both' : if_ ? 'id-fr' : 'fr-id',
-    listen: t.ecoute ? (fi || if_ ? 'on' : 'only') : 'off' };
+    listen: t.ecoute ? (fi || if_ ? 'on' : 'only') : 'off', cloze: t.trou === false ? 'off' : 'on' };
 }
 function renderRevFilter() {
   const r = st.settings.rev;
   const summary = [{ phr: 'Phrases', mot: 'Mots', both: 'Phrases et mots' }[r.content],
-    r.listen === 'only' ? 'écoute seulement' : { 'fr-id': 'FR → ID', 'id-fr': 'ID → FR', both: 'dans les deux sens' }[r.dir] + (r.listen === 'on' && r.content !== 'mot' ? ', avec écoute' : '')];
+    r.listen === 'only' ? 'écoute seulement' : { 'fr-id': 'FR → ID', 'id-fr': 'ID → FR', both: 'dans les deux sens' }[r.dir] + (r.listen === 'on' && r.content !== 'mot' ? ', avec écoute' : '') + (r.cloze !== 'off' && r.content !== 'mot' ? ', avec trous' : '')];
   $('#revSummary').textContent = summary.join(', ');
   $('#revCtl').innerHTML = Object.entries(REV_OPTS).map(([k, g]) => {
-    const off = (k === 'listen' && r.content === 'mot') || (k === 'dir' && r.listen === 'only');
+    const off = ((k === 'listen' || k === 'cloze') && r.content === 'mot') || ((k === 'dir' || k === 'cloze') && r.listen === 'only');
     return `<div class="revgroup${off ? ' off' : ''}"><p class="revlab">${g.label}</p><div class="revseg" role="group" aria-label="${esc(g.label)}">
       ${g.opts.map(([v, l]) => `<button data-g="${k}" data-v="${v}" aria-pressed="${r[k] === v}" ${off ? 'disabled' : ''}>${esc(l)}</button>`).join('')}</div></div>`;
   }).join('');
@@ -1006,6 +1056,27 @@ function sentenceHTML(text) {
     return `<span>${esc(m[1])}<button class="w" data-w="${esc(m[2])}">${esc(m[2])}</button>${esc(m[3])}</span>`;
   }).join(' ') + '</span>';
 }
+const PARTICLES = new Set(['ya', 'sih', 'kok', 'dong', 'deh', 'nih', 'tuh', 'lho', 'kan', 'yuk', 'aja', 'di', 'ke', 'ini', 'itu', 'yang', 'dan']);
+function clozeOf(s) {
+  const toks = String(s.id).split(/\s+/).filter(Boolean);
+  const core = t => (t.match(/[\p{L}\d'’-]*[\p{L}\d]/u) || [''])[0];
+  const keys = new Set((s.mots || []).map(m => norm(m.w)));
+  let idx = toks.findIndex(t => keys.has(norm(core(t))));
+  if (idx < 0) {
+    const cands = toks.map((t, i) => [i, core(t)]).filter(([, c]) => c.length >= 4 && !PARTICLES.has(norm(c)));
+    let h = 0; for (const ch of s.sid) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    idx = cands.length ? cands[h % cands.length][0] : 0;
+  }
+  const word = core(toks[idx] || '');
+  const gloss = ((s.mots || []).find(m => norm(m.w) === norm(word)) || {}).fr || '';
+  const html = mode => toks.map((t, i) => {
+    if (i !== idx) return `<span>${esc(t)}</span>`;
+    const c = core(t), [pre, post] = t.split(c);
+    return `<span>${esc(pre || '')}${mode === 'blank' ? '<span class="blank" aria-label="mot manquant">______</span>' : `<mark>${esc(c)}</mark>`}${esc(post || '')}</span>`;
+  }).join(' ');
+  return { word, gloss, html };
+}
+let shownAt = 0;
 function showNext() {
   stopDictation();
   const area = $('#cardArea');
@@ -1024,6 +1095,7 @@ function showNext() {
         ${nAhead ? `<button class="btn" data-sess="ahead"><b>Réviser en avance</b><span>${nAhead} carte${nAhead > 1 ? 's' : ''} prévue${nAhead > 1 ? 's' : ''} dans les ${AHEAD_DAYS} prochains jours</span></button>` : ''}
         ${nPool ? `<button class="btn" data-sess="practice"><b>Entraînement libre</b><span>${Math.min(20, nPool)} carte${nPool > 1 ? 's' : ''} déjà vue${nPool > 1 ? 's' : ''}, sans effet sur ta progression</span></button>` : ''}
         <button class="btn" data-sess="day"><b>Mots du jour</b><span>Le résumé des mots vus aujourd’hui</span></button>
+        <button class="btn" data-sess="prog"><b>Ma progression</b><span>Série de jours, réussite, mémoire</span></button>
         <button class="btn" data-go="phr"><b>Ajouter des phrases ou des mots</b></button>
       </div>
       ${nAhead ? '<p class="note">Réviser en avance fonctionne, mais une carte revue trop tôt s’ancre un peu moins : les intervalles suivants grandiront moins vite.</p>' : ''}</div>`;
@@ -1040,7 +1112,9 @@ function showNext() {
     ecoute: `<p class="task">Écoute et comprends</p><button class="bigplay" id="bigplay" aria-label="Écouter la phrase">▶</button>
       ${s.contexte ? `<p class="ctx" style="text-align:center">${esc(s.contexte)}</p>` : ''}`,
     wlect: `<p class="task">Que veut dire ce mot ?</p><p class="big word" lang="id">${esc(s.id)}</p><button class="say" id="sayFront">▶ Écouter</button>`,
-    wprod: `<p class="task">Comment dit-on en indonésien ?</p><p class="big word">${esc(s.fr)}</p>${s.nature ? `<p class="ctx">${esc(s.nature)}</p>` : ''}${answerBox}`
+    wprod: `<p class="task">Comment dit-on en indonésien ?</p><p class="big word">${esc(s.fr)}</p>${s.nature ? `<p class="ctx">${esc(s.nature)}</p>` : ''}${answerBox}`,
+    trou: t === 'trou' ? (() => { const z = clozeOf(s); return `<p class="task">Complète la phrase</p><p class="big cloze" lang="id">${z.html('blank')}</p>
+      <p class="ctx">${esc(s.fr)}</p>${z.gloss ? `<p class="hintrow"><button class="say" id="hintBtn">Indice</button> <span id="hintTxt" hidden>${esc(z.word.charAt(0))}… : ${esc(z.gloss)}</span></p>` : ''}${answerBox}`; })() : ''
   }[t];
   area.innerHTML = `<article class="card"><div class="front">${front}<button class="btn primary wide" id="reveal">Voir la réponse</button></div></article>`;
   if (t === 'ecoute') {
@@ -1050,6 +1124,8 @@ function showNext() {
   const sf = $('#sayFront'); if (sf) sf.addEventListener('click', e => speak(s.id, t === 'wlect' ? 'mot' : 'phrase', e.currentTarget));
   area.querySelectorAll('.front [data-w]').forEach(b => b.addEventListener('click', () => openWord(b.dataset.w, s)));
   $('#reveal').addEventListener('click', reveal);
+  shownAt = Date.now();
+  const hb = $('#hintBtn'); if (hb) hb.addEventListener('click', () => { $('#hintTxt').hidden = false; hb.remove(); });
   const db = $('#dictBtn'); if (db) db.addEventListener('click', () => startDictation(db, $('#answer')));
   if (t === 'prod') prefetch(s.id);
   if (t === 'wprod') prefetch(s.id);
@@ -1065,10 +1141,11 @@ function reveal() {
   const card = $('#cardArea .card');
   $('#reveal').remove();
   const ans = $('#answer'); if (ans) ans.readOnly = true;
+  const pronBtn = `<button class="say" id="pronBtn">${MIC_SM} Prononcer</button>`;
   let back;
   if (isWordType(t)) {
     const ok = typed && sameText(typed) === sameText(s.id);
-    back = `${t === 'wprod' ? `<p class="big word" lang="id">${esc(s.id)}</p><button class="say" id="sayBack">▶ Écouter</button>` : ''}
+    back = `${t === 'wprod' ? `<p class="big word" lang="id">${esc(s.id)}</p>` : ''}<div class="row backbtns">${t === 'wprod' ? '<button class="say" id="sayBack">▶ Écouter</button>' : ''}${pronBtn}</div>
       ${typed ? (ok ? '<p class="good" style="margin-top:.6rem">✓ Exact</p>' : `<p class="yours">Ta réponse : ${esc(typed)}</p>`) : ''}
       <ol class="senses bigsenses">${(s.trads && s.trads.length ? s.trads : [s.fr]).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
       ${s.nature ? `<p class="gram">${esc(s.nature)}</p>` : ''}
@@ -1076,8 +1153,14 @@ function reveal() {
       ${s.exId ? `<div class="example"><p lang="id">${sentenceHTML(s.exId)}</p><p class="fr">${esc(s.exFr)}</p>
         <button class="say" id="sayEx">▶ Écouter l’exemple</button></div>` : ''}
       ${s.note ? `<p class="expl">${esc(s.note)}</p>` : ''}`;
+  } else if (t === 'trou') {
+    const z = clozeOf(s), ok = typed && sameText(typed) === sameText(z.word);
+    back = `<p class="big cloze" lang="id">${z.html('mark')}</p><div class="row backbtns"><button class="say" id="sayBack">▶ Écouter</button>${pronBtn}</div>
+      ${typed ? (ok ? '<p class="good" style="margin-top:.6rem">✓ Exact</p>' : `<p class="yours">Attendu : <b lang="id">${esc(z.word)}</b>. Ta réponse : <span lang="id">${esc(typed)}</span></p>`) : ''}
+      ${s.note ? `<p class="expl">${esc(s.note)}</p>` : ''}
+      ${s.mots && s.mots.length ? `<div class="kw">${s.mots.map(m => `<button data-w="${esc(m.w)}">${esc(m.w)} <i>${esc(m.fr)}</i></button>`).join('')}</div>` : ''}`;
   } else {
-    back = `${t === 'lect' ? `<p class="big">${esc(s.fr)}</p>` : `<p class="big" lang="id">${sentenceHTML(s.id)}</p><button class="say" id="sayBack">▶ Écouter</button>`}
+    back = `${t === 'lect' ? `<p class="big">${esc(s.fr)}</p><div class="row backbtns">${pronBtn}</div>` : `<p class="big" lang="id">${sentenceHTML(s.id)}</p><div class="row backbtns"><button class="say" id="sayBack">▶ Écouter</button>${pronBtn}</div>`}
       ${t === 'ecoute' ? `<p class="fr">${esc(s.fr)}</p>` : ''}
       ${s.note ? `<p class="expl">${esc(s.note)}</p>` : ''}
       ${s.mots && s.mots.length ? `<div class="kw">${s.mots.map(m => `<button data-w="${esc(m.w)}">${esc(m.w)} <i>${esc(m.fr)}</i></button>`).join('')}</div>` : ''}
@@ -1093,7 +1176,9 @@ function reveal() {
   const sx = $('#sayEx'); if (sx) sx.addEventListener('click', e => speak(s.exId, 'phrase', e.currentTarget));
   card.querySelectorAll('.back [data-w]').forEach(b => b.addEventListener('click', () => openWord(b.dataset.w, isWordType(t) ? { id: s.exId, mots: [] } : s)));
   card.querySelectorAll('.rate button').forEach(b => b.addEventListener('click', () => rate(+b.dataset.g)));
+  const pb = $('#pronBtn'); if (pb) pb.addEventListener('click', () => openPron(s.id, isWordType(t) ? 'mot' : 'phrase'));
   if (isWordType(t)) { prefetchWords(s.exId); return; }
+  if (t === 'trou') { prefetchWords(s.id); return; }
   renderAlts(s);
   prefetchWords(s.id);
   if (typed && t === 'prod') renderCheck(s, typed);
@@ -1163,9 +1248,186 @@ async function rate(g) {
   delete n._ivl;
   if (cur.state === 'new') { const d = daily(); if (isWordType(cur.type)) d.newWords = (d.newWords || 0) + 1; else d.newCount = (d.newCount || 0) + 1; DB.put('meta', { k: 'daily', v: st.daily }).catch(() => {}); }
   n.upd = now; st.cards.set(n.cid, n); lastCid = n.cid; scheduleSync();
+  recordReview(g, cur.state === 'new', Math.min(60000, Math.max(0, now - shownAt)));
   DB.put('cards', n).catch(() => toast('Impossible d’enregistrer ta progression sur cet appareil.', true));
   stopAudio();
   showNext();
+}
+
+/* ================= Progression ================= */
+// Compteurs par jour et par appareil (fusionnés entre appareils par la synchronisation)
+function dayKey(t) { const d = new Date(dayStart(t)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function recordReview(g, wasNew, ms) {
+  const dev = st.settings.deviceId || 'local', k = dayKey(Date.now());
+  const mine = st.stats[dev] || (st.stats[dev] = {}), d = mine[k] || (mine[k] = { n: 0, ok: 0, nw: 0, rv: 0, ms: 0 });
+  d.n++; d.ms += ms; if (wasNew) d.nw++; else { d.rv++; if (g >= 2) d.ok++; }
+  DB.put('meta', { k: 'stats', v: st.stats }).catch(() => {});
+}
+function statsByDay() {
+  const out = {};
+  Object.values(st.stats || {}).forEach(dev => Object.entries(dev).forEach(([k, d]) => {
+    const o = out[k] || (out[k] = { n: 0, ok: 0, nw: 0, rv: 0, ms: 0 });
+    ['n', 'ok', 'nw', 'rv', 'ms'].forEach(f => { o[f] += d[f] || 0; });
+  }));
+  return out;
+}
+function shiftDay(k, delta) { const [y, m, d] = k.split('-').map(Number); const x = new Date(y, m - 1, d + delta, 12); return dayKey(x.getTime()); }
+function streakOf(days) {
+  let k = dayKey(Date.now()), n = 0;
+  if (!(days[k] && days[k].n)) k = shiftDay(k, -1);
+  while (days[k] && days[k].n) { n++; k = shiftDay(k, -1); }
+  return n;
+}
+function maturity(kind) {
+  const c = { nouv: 0, appr: 0, jeune: 0, anc: 0 };
+  st.sentences.forEach(x => {
+    if ((x.kind === 'mot') !== (kind === 'mot')) return;
+    const card = st.cards.get(x.sid + ':' + (kind === 'mot' ? 'wlect' : 'prod'));
+    if (!card || card.state === 'new') c.nouv++;
+    else if (card.state !== 'review' || card.S < 7) c.appr++;
+    else if (card.S < 21) c.jeune++; else c.anc++;
+  });
+  return c;
+}
+function openProgress() {
+  showSheet('Progression', body => {
+    const days = statsByDay(), today = dayKey(Date.now()), td = days[today] || { n: 0, ms: 0 };
+    const goal = Math.max(1, +st.settings.goal || 20), streak = streakOf(days);
+    const last = n => Array.from({ length: n }, (_, i) => shiftDay(today, i - n + 1));
+    const w7 = last(7).map(k => days[k] || {}), rv7 = w7.reduce((a, d) => a + (d.rv || 0), 0), ok7 = w7.reduce((a, d) => a + (d.ok || 0), 0);
+    const d14 = last(14), max14 = Math.max(1, ...d14.map(k => (days[k] || {}).n || 0));
+    const weeks = 12, start = shiftDay(today, -(weeks * 7 - 1)), cells = Array.from({ length: weeks * 7 }, (_, i) => shiftDay(start, i));
+    const maxH = Math.max(1, ...cells.map(k => (days[k] || {}).n || 0));
+    const lvl = n => !n ? 0 : n < maxH * .25 ? 1 : n < maxH * .5 ? 2 : n < maxH * .75 ? 3 : 4;
+    const fc = Array.from({ length: 7 }, (_, i) => { const lim = dueInDays(Date.now(), i + 1); const from = i ? dueInDays(Date.now(), i) : 0;
+      return [...st.cards.values()].filter(c => c.state !== 'new' && active(c) && c.due >= from && c.due < lim).length; });
+    const maxF = Math.max(1, ...fc);
+    const dayLbl = k => new Date(k + 'T12:00').toLocaleDateString(LOCALE(), { weekday: 'narrow' });
+    const matBar = (c, label) => { const tot = Math.max(1, c.nouv + c.appr + c.jeune + c.anc);
+      return `<div class="mat"><p class="lab">${label}</p><div class="matbar">${[['nouv', c.nouv], ['appr', c.appr], ['jeune', c.jeune], ['anc', c.anc]].map(([k, v]) => v ? `<span class="m-${k}" style="flex:${v / tot}"></span>` : '').join('')}</div>
+        <p class="matleg"><span><i class="m-nouv"></i>Nouvelles ${c.nouv}</span><span><i class="m-appr"></i>En apprentissage ${c.appr}</span><span><i class="m-jeune"></i>Jeunes ${c.jeune}</span><span><i class="m-anc"></i>Ancrées ${c.anc}</span></p></div>`; };
+    body.innerHTML = `<div class="kpis">
+        <div><b>${streak}</b><span>${streak > 1 ? 'jours de suite' : 'jour de suite'}</span></div>
+        <div><b>${td.n}</b><span>cartes aujourd’hui</span></div>
+        <div><b>${rv7 ? Math.round(ok7 / rv7 * 100) + ' %' : '–'}</b><span>réussite sur 7 jours</span></div>
+        <div><b>${Math.round((td.ms || 0) / 60000)}</b><span>minutes aujourd’hui</span></div></div>
+      <div class="goal"><div class="goalbar"><span style="width:${Math.min(100, td.n / goal * 100)}%"></span></div>
+        <p class="note">${td.n >= goal ? 'Objectif du jour atteint ✓' : `Objectif du jour : ${td.n} / ${goal} cartes`}</p></div>
+      <h3>14 derniers jours</h3>
+      <div class="bars">${d14.map(k => { const d = days[k] || {}; const h = (d.n || 0) / max14 * 100, hn = (d.nw || 0) / max14 * 100;
+        return `<div class="bar" title="${k} : ${d.n || 0}"><div class="bcol"><span class="brv" style="height:${h - hn}%"></span><span class="bnw" style="height:${hn}%"></span></div><small>${dayLbl(k)}</small></div>`; }).join('')}</div>
+      <p class="matleg"><span><i class="m-rv"></i>Révisions</span><span><i class="m-nw"></i>Nouvelles cartes</span></p>
+      <h3>12 dernières semaines</h3>
+      <div class="heat">${cells.map(k => `<span class="h${lvl((days[k] || {}).n || 0)}${k === today ? ' today' : ''}" title="${k} : ${(days[k] || {}).n || 0}"></span>`).join('')}</div>
+      <h3>Mémoire</h3>${matBar(maturity('phr'), 'Phrases')}${matBar(maturity('mot'), 'Mots')}
+      <p class="note">Ancrées : la prochaine révision est dans 3 semaines ou plus.</p>
+      <h3>7 prochains jours</h3>
+      <div class="bars fc">${fc.map((n, i) => `<div class="bar" title="${n}"><div class="bcol"><span class="bfc" style="height:${n / maxF * 100}%"></span></div><small>${n}</small></div>`).join('')}</div>
+      <p class="note">Cartes prévues chaque jour, selon tes choix actuels dans « Que réviser ? ».</p>`;
+  });
+}
+
+/* ================= Prononciation ================= */
+const MIC_SM = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="vertical-align:-2px"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const PRON_SCHEMA = { type: 'OBJECT', properties: { score: { type: 'INTEGER' }, entendu: { type: 'STRING' },
+  mots: { type: 'ARRAY', items: { type: 'OBJECT', properties: { mot: { type: 'STRING' }, statut: { type: 'STRING' }, conseil: { type: 'STRING' } }, required: ['mot', 'statut', 'conseil'] } },
+  conseil: { type: 'STRING' } }, required: ['score', 'entendu', 'mots', 'conseil'] };
+async function micRecorder(maxMs, onAuto) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === 'suspended') await ctx.resume();
+  const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1), sink = ctx.createGain();
+  sink.gain.value = 0; const chunks = [];
+  node.onaudioprocess = e => chunks.push(e.inputBuffer.getChannelData(0).slice(0));
+  src.connect(node); node.connect(sink); sink.connect(ctx.destination);
+  let done = false; const timer = setTimeout(() => { if (!done && onAuto) onAuto(); }, maxMs);
+  return {
+    stop() {
+      if (done) return null; done = true; clearTimeout(timer);
+      try { node.disconnect(); src.disconnect(); } catch (e) {}
+      stream.getTracks().forEach(x => x.stop());
+      const rate = ctx.sampleRate; ctx.close().catch(() => {});
+      const total = chunks.reduce((a, c) => a + c.length, 0);
+      if (total < rate * 0.4) return null;
+      const all = new Float32Array(total); let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; });
+      return new Uint8Array(pcmToWav(toPcm16k(all, rate), 16000));
+    }
+  };
+}
+async function analysePron(wav, target) {
+  if (!st.settings.apiKey) throw new Error('NOKEY');
+  if (!st.settings.textModel) await detectModels(true);
+  const native = LANG === 'en' ? 'anglophone' : 'francophone';
+  const tips = LANG === 'en' ? 'pas de « r » anglais (il est roulé), pas de diphtongues, voyelles courtes et pures'
+    : 'pas de voyelles nasales à la française, le « u » se dit « ou », le « e » est souvent muet ou « é »';
+  const prompt = `Voici l’enregistrement d’un apprenant ${native} qui essaie de dire ce texte indonésien : « ${target} ».
+Évalue sa prononciation comme un professeur natif, de façon bienveillante mais honnête. Ce n’est pas un examen : l’objectif est qu’il soit compris naturellement.
+- score : de 1 (incompréhensible) à 5 (très naturel).
+- entendu : ce que tu as réellement entendu, écrit en indonésien.
+- mots : pour chaque mot du texte, dans l’ordre : mot, statut (« bien », « approximatif » ou « a_travailler »), conseil (une indication courte et concrète sur le son à corriger, vide si « bien »).
+- conseil : 1 ou 2 phrases en français, au tutoiement : le point le plus utile à travailler (son, accent, rythme ou intonation).
+Repères de prononciation indonésienne : « r » roulé, « c » se dit « tch », « j » se dit « dj », « ng » et « ny » sont des sons simples, accent léger sur l’avant-dernière syllabe ; ${tips}.
+Si l’enregistrement est vide, inaudible ou dans une autre langue, mets score 1 et explique-le dans « conseil ».`;
+  const models = [st.settings.textModel].concat(((st.settings.modelList && st.settings.modelList.text) || []).filter(m => m !== st.settings.textModel && !/pro/.test(m))).slice(0, 3);
+  let lastErr;
+  for (const m of models) {
+    if (!quotaOk('txt:' + m)) continue;
+    const v = thinkVariants(m)[st.settings.thinkVariant[m] || 0];
+    const body = { systemInstruction: { parts: [{ text: systemText() }] },
+      contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: bytesToB64(wav) } }, { text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', responseSchema: PRON_SCHEMA, temperature: 0.2, ...(v ? { thinkingConfig: v } : {}) } };
+    try {
+      let j;
+      try { j = await gemini(m, body, 30000); }
+      catch (e) { if (e.status === 400 && v) { delete body.generationConfig.thinkingConfig; j = await gemini(m, body, 30000); } else throw e; }
+      const txt = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).filter(x => !x.thought).map(x => x.text || '').join('');
+      return JSON.parse(txt.replace(/```json|```/g, '').trim());
+    } catch (e) { lastErr = e; if (e.status === 429) { markQuota('txt:' + m, e); continue; } if (e.status >= 500) continue; throw e; }
+  }
+  throw lastErr || new Error('Gemini est très sollicité en ce moment. Réessaie dans une minute.');
+}
+const pron = { rec: null, wav: null, url: null, res: null, busy: false, target: '' };
+function openPron(target, kind) {
+  if (pron.target !== target) { pron.wav = null; pron.res = null; pron.target = target; }
+  pron.kind = kind;
+  showSheet('Prononciation', renderPron);
+}
+const PRON_LABEL = { 5: 'Excellent', 4: 'Très bien', 3: 'Bien, quelques détails à soigner', 2: 'À travailler', 1: 'Difficile à comprendre' };
+function renderPron(body) {
+  const r = pron.res, recording = !!pron.rec;
+  const words = r && Array.isArray(r.mots) && r.mots.length ? r.mots : null;
+  body.innerHTML = `<p class="lab">Dis à voix haute</p>
+    <p class="big" lang="id">${words ? words.map(w => `<span class="pw p-${esc(w.statut)}">${esc(w.mot)}</span>`).join(' ') : esc(pron.target)}</p>
+    <div class="row backbtns"><button class="say" id="pModel">▶ Écouter le modèle</button>${pron.wav ? '<button class="say" id="pMine">▶ Mon enregistrement</button>' : ''}</div>
+    <div class="pronrec"><button class="mic${recording ? ' rec' : ''}" id="pRec" aria-pressed="${recording}" aria-label="${recording ? 'Arrêter l’enregistrement' : 'M’enregistrer'}" ${pron.busy ? 'disabled' : ''}>
+      <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <p class="note">${pron.busy ? 'Analyse de ta prononciation…' : recording ? 'Je t’écoute… touche à nouveau pour terminer.' : pron.wav ? 'Touche le micro pour réessayer.' : 'Écoute le modèle, puis touche le micro et dis la phrase.'}</p></div>
+    ${r ? `<div class="pronres">
+      <p class="pscore">${'●'.repeat(Math.max(1, Math.min(5, r.score)))}${'○'.repeat(5 - Math.max(1, Math.min(5, r.score)))} <b>${esc(PRON_LABEL[Math.max(1, Math.min(5, r.score))])}</b></p>
+      ${r.entendu ? `<p>J’ai entendu : <span lang="id">${esc(r.entendu)}</span></p>` : ''}
+      ${r.conseil ? `<p class="expl">${esc(r.conseil)}</p>` : ''}
+      ${words && words.some(w => w.statut !== 'bien' && w.conseil) ? `<ul class="ptips">${words.filter(w => w.statut !== 'bien' && w.conseil).map(w => `<li><b lang="id" class="p-${esc(w.statut)}">${esc(w.mot)}</b> ${esc(w.conseil)}</li>`).join('')}</ul>` : ''}
+      <p class="matleg"><span><i class="m-ok"></i>bien</span><span><i class="m-approx"></i>approximatif</span><span><i class="m-bad"></i>à travailler</span></p>
+      <p class="note">C’est une indication de l’IA pour progresser, pas une note de phonéticien.</p></div>` : ''}`;
+  body.querySelector('#pModel').addEventListener('click', ev => speak(pron.target, pron.kind || 'phrase', ev.currentTarget));
+  const mine = body.querySelector('#pMine');
+  if (mine) mine.addEventListener('click', () => { stopAudio(); playBuf({ buf: pron.wav.buffer, type: 'audio/wav', native: true }).catch(() => {}); });
+  body.querySelector('#pRec').addEventListener('click', () => pronToggle(body));
+}
+async function pronToggle(body) {
+  if (pron.busy) return;
+  if (!pron.rec) {
+    stopAudio();
+    try { pron.rec = await micRecorder(12000, () => pronToggle(body)); }
+    catch (e) { toast(await micErrorText(Object.assign(e, { stage: 'gum' })), true); return; }
+    renderPron(body); return;
+  }
+  const wav = pron.rec.stop(); pron.rec = null;
+  if (!wav) { renderPron(body); toast('Je n’ai rien entendu. Touche le micro, parle, puis touche-le à nouveau.'); return; }
+  pron.wav = wav; pron.busy = true; renderPron(body);
+  try { pron.res = await analysePron(wav, pron.target); }
+  catch (e) { toast(errMsg(e), true); }
+  finally { pron.busy = false; if (body.isConnected) renderPron(body); }
 }
 
 /* ================= Dicter la réponse ================= */
@@ -1704,6 +1966,7 @@ function drawSheet() {
 function sheetGoBack() { if (!sheetStack.length) { closeSheet(); return; } sheetCur = sheetStack.pop(); drawSheet(); }
 function openSheet(title, html, after) { showSheet(title, body => { body.innerHTML = html; if (after) after(body); }); }
 function closeSheet() {
+  if (typeof pron !== 'undefined' && pron.rec) { pron.rec.stop(); pron.rec = null; }
   sheetStack = []; sheetCur = null;
   $('#sheet').hidden = true; $('#sheetBody').innerHTML = '';
   if (lastFocus && lastFocus.focus) lastFocus.focus();
@@ -1989,9 +2252,10 @@ function openPhrase(sid) {
       ${s.mots && s.mots.length ? `<div class="kw">${s.mots.map(m => `<button data-w="${esc(m.w)}">${esc(m.w)} <i>${esc(m.fr)}</i></button>`).join('')}</div>` : ''}
       <div class="alts palts"></div>
       <p class="note">Touche un mot pour voir sa traduction, sa racine et un exemple. ${esc(whenLabel(s.sid))}.</p>
-      <div class="row" style="margin-top:.8rem"><button class="btn primary" data-ps="ask">Poser une question au prof</button>
+      <div class="row" style="margin-top:.8rem"><button class="btn" data-ps="pron">${MIC_SM} Prononcer</button><button class="btn primary" data-ps="ask">Poser une question au prof</button>
       <button class="btn danger" data-ps="del">Supprimer</button></div>`;
     body.querySelector('[data-ps="play"]').addEventListener('click', ev => speak(s.id, 'phrase', ev.currentTarget));
+    body.querySelector('[data-ps="pron"]').addEventListener('click', () => openPron(s.id, 'phrase'));
     body.querySelectorAll('.big [data-w], .kw [data-w]').forEach(b => b.addEventListener('click', () => openWord(b.dataset.w, s)));
     body.querySelector('[data-ps="ask"]').addEventListener('click', () => openTutor('phr:' + s.sid,
       `Phrase étudiée : « ${s.id} »\nSens : « ${s.fr} »${s.contexte ? `\nContexte : ${s.contexte}` : ''}${s.note ? `\nNote : ${s.note}` : ''}`,
@@ -2644,13 +2908,14 @@ async function gh(path, opts = {}) {
 }
 const ver = x => x.upd || x.last || x.created || x.at || 0;
 function syncDoc() {
-  return { app: 'sedikit-sync', v: 1, at: Date.now(), daily: st.daily, tomb: st.tomb,
+  return { app: 'sedikit-sync', v: 1, at: Date.now(), daily: st.daily, tomb: st.tomb, stats: st.stats,
     sentences: [...st.sentences.values()], cards: [...st.cards.values()],
     dict: [...st.dict.values()].filter(e => e.key === norm(e.mot) || !st.dict.has(norm(e.mot))) };
 }
 function syncSig(d) {
   const part = (arr, k) => (arr || []).map(x => x[k] + ':' + ver(x)).sort().join(',');
-  return [part(d.sentences, 'sid'), part(d.cards, 'cid'), part(d.dict, 'key'), Object.keys(d.tomb || {}).sort().map(k => k + ':' + d.tomb[k]).join(',')].join('|');
+  const stat = Object.entries(d.stats || {}).map(([dev, days]) => dev + Object.entries(days).map(([k, v]) => k + v.n).sort().join('')).sort().join(',');
+  return [part(d.sentences, 'sid'), part(d.cards, 'cid'), part(d.dict, 'key'), Object.keys(d.tomb || {}).sort().map(k => k + ':' + d.tomb[k]).join(','), stat].join('|');
 }
 // Fusion : pour chaque élément, la version la plus récente gagne ; une suppression gagne sur une version plus ancienne
 async function mergeRemote(rem) {
@@ -2678,6 +2943,11 @@ async function mergeRemote(rem) {
     const loc = st.dict.get(x.key);
     if (!loc || ver(x) > ver(loc)) { st.dict.set(x.key, x); putD.push(x); }
   });
+  Object.entries(rem.stats || {}).forEach(([dev, days]) => {
+    const mine = st.stats[dev] || (st.stats[dev] = {});
+    Object.entries(days).forEach(([k, d]) => { if (!mine[k] || (d.n || 0) > (mine[k].n || 0)) mine[k] = d; });
+  });
+  DB.put('meta', { k: 'stats', v: st.stats }).catch(() => {});
   if (rem.daily && rem.daily.day === daily().day) { st.daily.newCount = Math.max(st.daily.newCount || 0, rem.daily.newCount || 0); st.daily.newWords = Math.max(st.daily.newWords || 0, rem.daily.newWords || 0); }
   dedupe(putC);
   const okS = putS.filter(x => st.sentences.get(x.sid) === x), okC = [...new Set(putC)].filter(x => st.sentences.has(x.sid) && st.cards.get(x.cid) === x);
@@ -2842,6 +3112,7 @@ function renderSettings() {
   $('#speed').value = String(st.settings.speed);
   $('#newPerDay').value = st.settings.newPerDay;
   $('#newWordsPerDay').value = st.settings.newWordsPerDay ?? 10;
+  $('#goal').value = st.settings.goal || 20;
   $('#mdMode').value = st.settings.mdMode || 'visible';
   $('#autoplay').checked = !!st.settings.autoplay;
   $('#autoBack').checked = !!st.settings.autoBack;
@@ -2978,6 +3249,7 @@ function bindUI() {
     if (ss.dataset.sess === 'ahead') { sessionMode = 'ahead'; showNext(); }
     if (ss.dataset.sess === 'practice') startPractice();
     if (ss.dataset.sess === 'day') openDayWords();
+    if (ss.dataset.sess === 'prog') openProgress();
   });
   on('#sessionBar', 'click', e => { if (e.target.closest('[data-sess="stop"]')) stopSession(); });
   on('#openDict', 'click', openDict);
@@ -3049,6 +3321,8 @@ Renvoie exactement une phrase dans « phrases », avec id, fr, contexte, note, 2
   on('#newPerDay', 'change', e => { st.settings.newPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newPerDay; saveSettings(); updateBadge(); });
   on('#mdMode', 'change', e => { st.settings.mdMode = e.target.value; saveSettings(); });
   on('#openDay', 'click', openDayWords);
+  on('#openProg', 'click', openProgress);
+  on('#goal', 'change', e => { st.settings.goal = Math.max(1, Math.min(500, parseInt(e.target.value, 10) || 20)); e.target.value = st.settings.goal; saveSettings(); });
   on('#newWordsPerDay', 'change', e => { st.settings.newWordsPerDay = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0)); e.target.value = st.settings.newWordsPerDay; saveSettings(); updateBadge(); });
   on('#revCtl', 'click', e => {
     const b = e.target.closest('[data-g]'); if (!b || b.disabled) return;
